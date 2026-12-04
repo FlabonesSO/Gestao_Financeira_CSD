@@ -74,8 +74,8 @@
     const k1 = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">${kpi('Total pago no mês', rs(b1.total), 'caixa', 'azul', `${b1.lista.length} pagamento(s) saíram do caixa em ${ml.toLowerCase()}${b1.adiant ? ` · inclui ${rs(b1.adiant)} de competências posteriores (adiantado)` : ''}`, 0, 'b1-total')}${kpi('Pago referente a competências anteriores', rs(b1.ant), 'volta', 'amarelo', '', 0, 'b1-ant')}${kpi('Pago referente à competência do próprio mês', rs(b1.proprio), 'ok', 'verde', '', 0, 'b1-proprio')}</div>`;
     const t1 = tabela(cabC(''), [lin('Pago no mês', b1.por, x => x.tot, { b: 1 }), lin('das quais de competências anteriores', b1.por, x => x.ant)], ['l', ...cs.map(() => 'r'), 'r'], 'b1-cons');
     const ndDe = (cid, num) => NDD.NOTAS.find(n => n.cid == cid && n.num == num),
-      l1 = tabela(['ND', 'Consorciada', 'Competência', 'Data do pagamento', 'Valor pago', 'Dias emissão → pagamento'],
-        b1.lista.length ? b1.lista.map(x => { const n = ndDe(x.cid, x.num); return [ndLink(n, x.num), esc(cod(x.cid)), `${mlong(x.comp)} ${x.ant ? chip('anterior', 'amarelo') : ''}`, dmy(x.data), rs(x.v), dias(x.dias)] }) : [{ c: ['Nenhum pagamento no mês', '', '', '', '', ''], tr: 'text-slate-500' }], ['l', 'l', 'l', 'l', 'r', 'r'], 'b1-lista');
+      l1 = tabela(['ND', 'Consorciada', 'Competência', 'Data do pagamento', 'Valor pago', 'Dias emissão → pagamento', ''],
+        b1.lista.length ? b1.lista.map(x => { const n = ndDe(x.cid, x.num); return [ndLink(n, x.num), esc(cod(x.cid)), `${mlong(x.comp)} ${x.ant ? chip('anterior', 'amarelo') : ''}`, dmy(x.data), rs(x.v), dias(x.dias), btnPag(x.id)] }) : [{ c: ['Nenhum pagamento no mês', '', '', '', '', '', ''], tr: 'text-slate-500' }], ['l', 'l', 'l', 'l', 'r', 'r', 'r'], 'b1-lista');
     const blk1 = bloco('PAGAMENTOS DO MÊS (CAIXA)', 'por data do pagamento', k1 + sub('Por Consorciada') + t1 + sub('Pagamentos do mês') + l1, 'b1', 'caixa');
     /* BLOCO 2 — NDs DA COMPETÊNCIA · pela COMPETÊNCIA */
     const k2 = `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-4">${kpi('NDs emitidas da competência', rs(b2.emit), 'doc', 'ind', `${b2.qtd} ND(s)`, 0, 'b2-emit')}${kpi('Já pagas', rs(b2.pago + b2.comp), 'ok', 'verde', b2.comp ? `inclui ${rs(b2.comp)} compensados em aporte` : 'pagas até hoje, mesmo em meses seguintes', 0, 'b2-pago')}${kpi('Ainda a pagar', rs(b2.apagar), 'alerta', 'laranja', '', 1, 'b2-apagar')}${kpi('% pago', pctH(b2.pctH), 'pct', 'azul', '', 0, 'b2-pct')}</div>`;
@@ -86,7 +86,7 @@
       nl = b2.lista.slice().sort((a, b) => ord(a.cid) - ord(b.cid) || a.num.localeCompare(b.num, 'pt-BR', { numeric: true })),
       l2 = tabela(['ND', 'Consorciada', 'Natureza', 'Valor', 'Pago', 'Data do pagamento', 'Saldo', 'Status'],
         nl.length ? nl.map(x => [ndLink(NDD.nd(x.id), x.num), esc(cod(x.cid)), esc(x.nat), rs(x.v), rs(x.pago + x.comp), x.ult ? dmy(x.ult) : (x.comp ? 'compensada' : '—'), rs(x.saldo), chipSt(x.status)]) : [{ c: ['Nenhuma ND nesta competência', '', '', '', '', '', '', ''], tr: 'text-slate-500' }], ['l', 'l', 'l', 'r', 'r', 'l', 'r', 'l'], 'b2-lista');
-    const blk2 = bloco('NDs DA COMPETÊNCIA', 'por competência', k2 + sub('Por Consorciada') + t2 + sub('NDs de ' + ml.toUpperCase()) + l2, 'b2', 'cal');
+    const blk2 = bloco('NDs DA COMPETÊNCIA', 'por competência', k2 + outrasComp(E) + sub('Por Consorciada') + t2 + sub('NDs de ' + ml.toUpperCase()) + l2, 'b2', 'cal');
     /* BLOCO 3 — APORTES DO MÊS · pela DATA DO DEPÓSITO */
     const pt = cid => (NDD.cons(cid) || {}).part,
       corpo3 = r.b3.length ? tabela(['Consorciada', 'Participação', 'Guia', 'Previsto', 'ND compensada', 'Depositado', 'Data do depósito', 'Status', ''],
@@ -94,9 +94,23 @@
         : vazio('Sem chamado de aporte no mês', 'b3');
     return blk1 + blk2 + bloco('APORTES DO MÊS', 'por data do depósito', corpo3, 'b3', 'banco')
   }
+  /* Este bloco mostra só as NDs cuja COMPETÊNCIA é o mês escolhido. Quem lançou uma ND com outra competência não a vê aqui: este aviso lista, por mês, as NDs que
+     ainda têm saldo a pagar em OUTRAS competências (respeitando o filtro de Consorciada), cada mês com um atalho que abre aquela competência. */
+  function outrasComp(E) {
+    const X = NDC.prep(E), m0 = NDC.mesIni(MS), por = new Map();
+    (E.nds || []).filter(n => (!FC || n.cid == FC) && NDC.mesIni(n.comp) != m0 && X.saldo(n) > 0).forEach(n => { const k = NDC.mesIni(n.comp), o = por.get(k) || { qtd: 0, saldo: 0 }; o.qtd++; o.saldo += X.saldo(n); por.set(k, o) });
+    if (!por.size) return '';
+    const L = [...por.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1), qtd = L.reduce((t, [, o]) => t + o.qtd, 0), tot = L.reduce((t, [, o]) => t + o.saldo, 0);
+    return `<div class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm mb-4" data-outras-comp role="note">
+      <p class="mb-2"><b>Este bloco mostra só as NDs com competência em ${esc(mlong(MS))}.</b> Há ${qtd} ND${qtd == 1 ? '' : 's'} com saldo a pagar em outras competências (${rs(tot)}). Clique no mês para ver:</p>
+      <div class="flex flex-wrap items-center gap-2">${L.map(([m, o]) => `<button type="button" class="btn2 !py-1 !px-2.5 text-xs" data-na="mes-ir" data-m="${m}" data-qtd="${o.qtd}" title="Ver as NDs da competência ${esc(mlong(m))}">${esc(mlong(m))} · ${o.qtd} ND${o.qtd == 1 ? '' : 's'} · ${rs(o.saldo)}</button>`).join('')}
+        <button type="button" class="text-xs underline text-indigo-700 dark:text-indigo-300" data-na="abertas-ir">Ver todas no Acumulado (NDs em aberto)</button></div></div>`
+  }
   const ndComp = (num, v) => `<span class="font-semibold">${esc(num)}</span><br><span class="text-xs text-slate-500 dark:text-slate-400">${rs(v)}</span>`,
     ndLink = (n, num) => n ? `<button type="button" class="font-semibold text-indigo-700 dark:text-indigo-300 hover:underline" data-na="nd-ver" data-id="${n.id}" title="Abrir a ND">${esc(num)}</button>${n.path ? ` <span title="Tem PDF anexado" aria-label="Tem PDF anexado">📎</span>` : ''}` : esc(num),
-    btnDep = id => `<button type="button" class="btn2 !py-1 !px-2 text-xs" data-na="dep" data-id="${id}" title="Lançar o depósito e a compensação desta parcela">Depósito</button>`;
+    btnDep = id => `<button type="button" class="btn2 !py-1 !px-2 text-xs" data-na="dep" data-id="${id}" title="Lançar o depósito e a compensação desta parcela">Depósito</button>`,
+    /* Editar / Excluir um pagamento direto da lista do mês (cada botão só aparece para quem tem a permissão: nd.lancar / nd.excluir) */
+    btnPag = id => `<span class="inline-flex gap-1"><button type="button" class="btn2 !py-1 !px-2 text-xs" data-na="pag-ed" data-id="${id}" data-perm="nd.lancar" title="Editar a data, o valor ou a observação deste pagamento">Editar</button><button type="button" class="btn2 !py-1 !px-2 text-xs text-rose-600" data-na="pag-ex" data-id="${id}" data-perm="nd.excluir" title="Excluir este pagamento">Excluir</button></span>`;
 
   /* ============================================================ ABA ACUMULADO ============================================================ */
   function abaAcum() {
@@ -187,6 +201,8 @@
     aba: b => { TAB = b.dataset.aba; filtros(); painel() },
     exp: b => { const m = b.dataset.m; ABRE.has(m) ? ABRE.delete(m) : ABRE.add(m); painel() },
     'nd-ver': b => ndVer(b.dataset.id), dep: b => apDep(NDD.PCS.find(q => q.id == b.dataset.id)),
+    'pag-ed': b => formPag(b.dataset.id, ''), 'pag-ex': b => ACTMOD['pag-ex'](b.dataset.id, 'lista'),
+    'mes-ir': b => { MS = b.dataset.m; filtros(); painel() }, 'abertas-ir': () => { TAB = 'acum'; filtros(); painel() },
     'novo-nd': () => formND(null), 'novo-pag': () => formPag(null, ''), aportes: () => apLista(), importar: () => impAbrir(), params: () => parAbrir(), sim: () => simAbrir(),
     excel: () => exporta('excel'), pdf: () => exporta('pdf')
   };
@@ -234,8 +250,13 @@
   };
   const TXT = { carregando: 'Carregando o PDF da ND…', falhaAbrir: 'Não foi possível abrir o PDF da ND', falhaBaixar: 'Não consegui baixar o PDF da ND', falhaCarregar: 'Não consegui carregar o PDF da ND' };
   ACTMOD['pdf-bx'] = async (id, i) => { try { const a = NDD.arq(id, i); await NDD.baixar(a.path, a.nome) } catch (e) { toast('Não consegui baixar o PDF: ' + e.message, 1) } };
-  ACTMOD['nd-ex'] = id => { const n = NDD.nd(id); if (!n) return; dlg('Excluir a ND ' + esc(n.num) + '?', 'A ND de ' + esc(cod(n.cid)) + ' (' + esc(brl(n.v)) + ') e o PDF dela serão apagados. Só é possível se ela não tiver pagamento nem compensação. A exclusão fica na Auditoria.', async () => { try { await NDD.excluirND(id); toast('ND excluída.') } catch (e) { toast(e.message, 1); ndVer(id) } }) };
-  ACTMOD['pag-ex'] = id => { const p = NDD.PAGS.find(x => x.id == id); if (!p) return; const n = NDD.nd(p.nd); dlg('Excluir o pagamento?', 'Pagamento de ' + esc(brl(p.v)) + ' em ' + dmy(p.data) + ' da ND ' + esc(n ? n.num : '') + '. A exclusão fica na Auditoria.', async () => { try { await NDD.excluirPag(id); toast('Pagamento excluído.'); if (n) ndVer(n.id) } catch (e) { toast(e.message, 1) } }) };
+  ACTMOD['nd-ex'] = id => {
+    const n = NDD.nd(id); if (!n) return; const ps = NDD.PAGS.filter(p => p.nd == id), cps = NDD.PCS.filter(q => q.nd == id), tot = ps.reduce((t, p) => t + p.v, 0);
+    if (cps.length) return dlg('Não dá para excluir a ND ' + esc(n.num), 'Ela está compensada em aporte' + (cps.length == 1 && NDD.aporte(cps[0].ap) ? ' (guia ' + esc(NDD.aporte(cps[0].ap).guia) + ')' : '') + '. Primeiro tire a compensação em <b>Aportes › Depósitos</b> e depois exclua a ND.', null);
+    dlg('Excluir a ND ' + esc(n.num) + '?', 'A ND de ' + esc(cod(n.cid)) + ' (' + esc(brl(n.v)) + ') e o PDF dela serão apagados' + (ps.length ? ', <b>junto com ' + ps.length + ' pagamento' + (ps.length == 1 ? '' : 's') + ' (' + esc(brl(tot)) + ')</b> já lançado' + (ps.length == 1 ? '' : 's') + ' nela' : '') + '. Não dá para desfazer. A exclusão fica na Auditoria.',
+      async () => { try { await NDD.excluirNDcompleta(id); toast('ND excluída' + (ps.length ? ' junto com ' + ps.length + ' pagamento' + (ps.length == 1 ? '' : 's') : '') + '.') } catch (e) { toast(e.message, 1); if (NDD.nd(id)) ndVer(id) } })
+  };
+  ACTMOD['pag-ex'] = (id, origem) => { const p = NDD.PAGS.find(x => x.id == id); if (!p) return; const n = NDD.nd(p.nd); dlg('Excluir o pagamento?', 'Pagamento de ' + esc(brl(p.v)) + ' em ' + dmy(p.data) + ' da ND ' + esc(n ? n.num : '') + (n ? ' (' + esc(cod(n.cid)) + ')' : '') + '. A ND volta a ter esse saldo a pagar. A exclusão fica na Auditoria.', async () => { try { await NDD.excluirPag(id); toast('Pagamento excluído.'); if (n && origem != 'lista') ndVer(n.id) } catch (e) { toast(e.message, 1) } }) };
 
   /* ---------- ND: lançar / editar ---------- */
   function formND(id) {
@@ -258,7 +279,7 @@
   }
   ACTMOD['nd-salvar'] = async id => {
     const f = el('nf-arq') && el('nf-arq').files[0], x = { cid: g('nf-cid'), num: g('nf-num'), emi: g('nf-emi'), comp: g('nf-comp'), nat: g('nf-nat'), desc: g('nf-desc'), v: NDD.num(g('nf-v')), prev: g('nf-prev'), file: f || null, remover: ck('nd-arq-rem') && !f };
-    const b = el('nf-ok'); b.disabled = true; try { const r = await NDD.salvarND(id || null, x); closeMd(); toast(id ? 'ND atualizada.' : 'ND lançada.'); ndVer(r.id) } catch (e) { erroEm('nf-er', e); b.disabled = false }
+    const b = el('nf-ok'); b.disabled = true; try { const r = await NDD.salvarND(id || null, x); closeMd(); const nn = NDD.nd(r.id), fora = !id && nn && TAB == 'mes' && NDC.mesIni(nn.comp) != NDC.mesIni(MS);   /* só ao LANÇAR: a ND nova pode estar em outro mês que não o da tela */ toast((id ? 'ND atualizada.' : 'ND lançada.') + (fora ? ' Competência ' + mlong(nn.comp) + ': ela aparece no relatório Mês quando esse mês é escolhido.' : '')); ndVer(r.id) } catch (e) { erroEm('nf-er', e); b.disabled = false }
   };
   /* ---------- pagamento: registrar / editar ---------- */
   function formPag(id, ndId) {

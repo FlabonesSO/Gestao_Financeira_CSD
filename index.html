@@ -2,6 +2,7 @@
 <html lang="pt-BR" class="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csd-build" content="v62">
 <title>Gestão Financeira CSD</title>
 <link rel="icon" href="favicon.ico?v=20261204-cd" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=20261204-cd">
@@ -140,6 +141,7 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
   </div>
   <div id="ubn" class="hidden"></div>
   <div class="card p-0 overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-slate-600 dark:text-slate-400"><tr><th class="px-3 py-2">Nome</th><th class="px-3 py-2">Usuário</th><th class="px-3 py-2">Perfil</th><th class="px-3 py-2">Acesso</th><th class="px-3 py-2">Status</th><th class="px-3 py-2"><span class="sr-only">Ações</span></th></tr></thead><tbody id="utb"></tbody></table></div>
+  <div id="atu-adm" class="card p-4"></div>
   <div class="card p-0 overflow-x-auto"><h2 class="font-semibold px-3 pt-3">Auditoria (últimos 15 eventos)</h2><table class="w-full text-sm"><thead class="text-left text-slate-600 dark:text-slate-400"><tr><th class="px-3 py-2">Data/hora</th><th class="px-3 py-2">Usuário</th><th class="px-3 py-2">Evento</th></tr></thead><tbody id="ulog"></tbody></table></div>
   <p id="uerr" role="alert" class="hidden text-sm text-rose-600 dark:text-rose-400"></p>
  </main>
@@ -156,12 +158,13 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
 <script src="js/core/permissoes.js?v=20261204-cf"></script>
 <script src="js/core/config.js?v=20261093"></script>
 <script src="js/core/supabase.js?v=20261093"></script>
+<script src="js/core/atualizacao.js?v=20261204-cg"></script>
 <script src="js/core/base.js?v=20261093"></script>
 <script src="js/core/baseview.js?v=20261093"></script>
 <script src="js/core/fundo_status_dados.js?v=20261093"></script>
 <script src="js/core/periodo.js?v=20261093"></script>
 <script src="js/modulos/fundo_reserva.js?v=20261113-bh"></script>
-<script src="js/modulos/usuarios.js?v=20261113-bg"></script>
+<script src="js/modulos/usuarios.js?v=20261204-cg"></script>
 <script src="js/vendor/jszip.min.js?v=20261093"></script>
 <script src="js/core/xlsx_pro.js?v=20261093"></script>
 <script src="js/core/xlsx_rel.js?v=20261093"></script>
@@ -171,10 +174,10 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
 <script src="js/core/receber_dados.js?v=20261110-ai"></script>
 <script src="js/core/seguros_dados.js?v=20261093"></script>
 <script src="js/core/nd_calculo.js?v=20261204-cf"></script>
-<script src="js/core/nd_dados.js?v=20261204-cf"></script>
+<script src="js/core/nd_dados.js?v=20261204-ch"></script>
 <script src="js/core/nd_export.js?v=20261204-cf"></script>
 <script src="js/core/reidi_docs_dados.js?v=20261093"></script>
-<script src="js/core/docs_assinados_dados.js?v=20261093"></script>
+<script src="js/core/docs_assinados_dados.js?v=20261204-ch"></script>
 <script src="js/core/reidi_modelo.js?v=20261093"></script>
 <script src="js/core/reidi_xlsx.js?v=20261203-cb"></script>
 <script src="js/core/reidi_importar.js?v=20261093"></script>
@@ -183,15 +186,15 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
 <script src="js/modulos/reidi.js?v=20261203-cc"></script>
 <script src="js/modulos/reidi_lanc.js?v=20261203-cc"></script>
 <script src="js/modulos/reidi_docs.js?v=20261093"></script>
-<script src="js/modulos/docs_assinados.js?v=20261093"></script>
+<script src="js/modulos/docs_assinados.js?v=20261204-ch"></script>
 <script src="js/modulos/faturas.js?v=20261110-af"></script>
 <script src="js/modulos/contas_receber.js?v=20261110-ai"></script>
 <script src="js/modulos/seguros.js?v=20261203-ca"></script>
-<script src="js/modulos/nd_aportes.js?v=20261204-cf"></script>
+<script src="js/modulos/nd_aportes.js?v=20261204-ch"></script>
 <script src="js/core/fluxo_bases_dados.js?v=20261202-bx"></script>
 <script src="js/modulos/fluxo_caixa.js?v=20261202-bx"></script>
 <script src="js/modulos/dashboard.js?v=20261202-by"></script>
-<script src="js/core/main.js?v=20261204-cf"></script>
+<script src="js/core/main.js?v=20261204-cg"></script>
 <script src="js/core/tabelas_ordenacao.js?v=20261202-by"></script>
 
 </body>

@@ -56,10 +56,11 @@ const OLHO={ver:'<path stroke-linecap="round" stroke-linejoin="round" d="M2.036 
 function senhaVer(on){const i=$('#pw'),b=$('#pw-eye');if(!i||!b)return;i.type=on?'text':'password';b.setAttribute('aria-pressed',on?'true':'false');$('#pw-ico').innerHTML=on?OLHO.ocultar:OLHO.ver}
 function verSenha(ev){const i=$('#pw'),a=i.selectionStart,z=i.selectionEnd;senhaVer(i.type=='password');if(ev&&ev.detail===0)return; // pelo teclado (Espaço/Enter no botão) o foco fica no botão, para alternar de novo; com o mouse/toque volta ao campo (no celular o teclado não fecha)
  i.focus();try{i.setSelectionRange(a,z)}catch(e){}}
-function showLogin(t){senhaVer(false);$('#app').classList.add('hidden');$('#lg').classList.remove('hidden');if(t){const e=$('#err');e.textContent=t;e.classList.remove('hidden')}}
+function showLogin(t){if(typeof ATU!='undefined')ATU.parar();senhaVer(false);$('#app').classList.add('hidden');$('#lg').classList.remove('hidden');if(t){const e=$('#err');e.textContent=t;e.classList.remove('hidden')}}
 function start(){$('#who').textContent=ME+' ('+(PAPEL[ROLE]||'visualizador')+')';document.body.classList.toggle('viewer',ROLE!='admin');
  if(window.dash)dash.pronto(); // quem só tem “Somente a aba Saída · Fornecedores” já começa sem a cópia local da base completa do Dashboard
  $('#lg').classList.add('hidden');$('#app').classList.remove('hidden');_pt=Date.now();
+ if(typeof ATU!='undefined')ATU.iniciar(); // aviso de “nova versão do site” (o administrador publica em Usuários); sem o SQL não faz nada
  const r=rotaDe(),i=MODS.some(m=>m.id==r)?r:HOME(); // endereço direto (#/id) vale; sem permissão, cai na tela "Acesso negado"
  go(i||'',{hash:i==r&&!!r,rep:1,sem:1});
  if(PERM.tem('fundo.ver')){if(PERM.tem('fat.ver'))fNFcarrega();rcbCarrega();fundoNuvem().then(ok=>{if(!ok){if(!D.length)seed();else render()}})}}

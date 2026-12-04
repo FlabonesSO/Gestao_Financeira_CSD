@@ -1,5 +1,5 @@
 /* Dados do relatório "Doc Assinados" no Supabase — usado por js/modulos/docs_assinados.js.
-   • public.docs_assinados → um registro por arquivo anexado: categoria (REIDI, Fundo de Reserva ou Fluxo de Caixa), referência (texto livre, opcional), nome, tipo,
+   • public.docs_assinados → um registro por arquivo anexado: categoria (REIDI, Fundo de Reserva, Fluxo de Caixa ou Controle de Aportes), referência (texto livre, opcional), nome, tipo,
      tamanho, quem anexou e quando (autor e data são carimbados pelo banco; cada anexo e cada exclusão vai para a Auditoria por gatilho).
    • Storage · bucket PRIVADO "docs-assinados" → os arquivos (PDF, PNG, JPG ou WEBP, até 10 MB). O arquivo anexado NUNCA é sobrescrito nem alterado:
      para trocar, exclui-se e anexa-se de novo.
@@ -9,8 +9,8 @@
    Depende de supabase.js (sb_), app.js (saveAs) e reidi_docs_dados.js (RDOC: regras de arquivo, nomes e o acervo antigo do REIDI). */
 const DOCA = {
   T: 'docs_assinados', BK: 'docs-assinados', REFMAX: 120,
-  /* as três categorias, na ordem das abas */
-  CATS: [{ id: 'reidi', nome: 'REIDI' }, { id: 'fundo_reserva', nome: 'Fundo de Reserva' }, { id: 'fluxo_caixa', nome: 'Fluxo de Caixa' }],
+  /* as quatro categorias, na ordem das abas */
+  CATS: [{ id: 'reidi', nome: 'REIDI' }, { id: 'fundo_reserva', nome: 'Fundo de Reserva' }, { id: 'fluxo_caixa', nome: 'Fluxo de Caixa' }, { id: 'controle_aportes', nome: 'Controle de Aportes' }],
   rotCat(id) { const c = this.CATS.find(x => x.id == id); return c ? c.nome : '' },
   /* L = todos os documentos (novos + antigos do REIDI), mais recente primeiro · ok = a última leitura deu certo · falta = a tabela nova não existe (SQL não rodado)
      erro = texto do último erro de leitura · avisoLegado = texto quando não deu para ler o acervo antigo do REIDI ('' = tudo certo) */
@@ -24,7 +24,7 @@ const DOCA = {
       m = typeof e == 'string' ? e : (e ? tx(e.message) || tx(e.error_description) || tx(e.error) : '');
     if (RDOC.faltaTabela(e)) return 'O Doc Assinados ainda não foi instalado no banco: execute supabase/doc-assinados.sql no Supabase.';
     if (/bucket not found/i.test(m)) return 'O armazenamento dos documentos assinados ainda não foi criado. Execute supabase/doc-assinados.sql no Supabase.';
-    if (/docs_assinados_categoria_check/i.test(m)) return 'Escolha a categoria: REIDI, Fundo de Reserva ou Fluxo de Caixa.';
+    if (/docs_assinados_categoria_check/i.test(m)) return 'Escolha a categoria: REIDI, Fundo de Reserva, Fluxo de Caixa ou Controle de Aportes.';
     if (/docs_assinados_referencia_check/i.test(m)) return 'A referência deve ter no máximo ' + this.REFMAX + ' caracteres.';
     if (/docs_assinados_nome_check/i.test(m)) return 'O nome do arquivo deve ter de 1 a 200 caracteres.';
     if (/docs_assinados_tipo_check|mime type|not supported|invalid_mime/i.test(m)) return 'Tipo de arquivo não aceito. Envie PDF, PNG, JPG ou WEBP.';
@@ -33,7 +33,7 @@ const DOCA = {
   },
   /* confere categoria, referência e arquivo ANTES de enviar → texto do problema ou '' */
   validar(file, cat, ref) {
-    if (!this.CATS.some(c => c.id == cat)) return 'Escolha a categoria: REIDI, Fundo de Reserva ou Fluxo de Caixa.';
+    if (!this.CATS.some(c => c.id == cat)) return 'Escolha a categoria: REIDI, Fundo de Reserva, Fluxo de Caixa ou Controle de Aportes.';
     if (this.ref(ref).length > this.REFMAX) return 'A referência deve ter no máximo ' + this.REFMAX + ' caracteres.';
     return RDOC.validar(file)
   },

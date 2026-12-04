@@ -212,6 +212,23 @@ const NDD = {
     if (!r.data || !r.data.length) { await this.carregar().catch(() => { }); throw new Error('Não excluí: a ND já tinha sido excluída ou você não tem permissão para excluir.') }
     await this.limpar([a.path, ...a.ant.map(h => h.path)]); await this.carregar()
   },
+  /* Exclui a ND JUNTO COM os pagamentos lançados nela (o banco não deixa apagar a ND com pagamento; aqui os pagamentos saem primeiro, num só comando, e depois a ND).
+     Continua barrado quando a ND tem compensação em aporte (isso se desfaz em Aportes › Depósitos). Cada pagamento e a ND vão para a Auditoria (gatilhos do banco).
+     Se os pagamentos saírem e a ND não (rede, permissão), avisa exatamente isso e atualiza a tela. */
+  async excluirNDcompleta(id) {
+    const a = this.nd(id), c = this.cli(); if (!a) throw new Error('ND não encontrada. Atualize a tela.');
+    if (this.PCS.some(q => q.nd == id)) throw new Error(this.msg({ message: 'nd_aporte_parcelas_nd_id_empresa_id_fkey' }));
+    const n = this.PAGS.filter(p => p.nd == id).length;
+    if (n) {
+      const r = await c.from('nd_pagamentos').delete().eq('nd_id', id).eq('empresa_id', this.emp).select();
+      if (r.error) { await this.carregar().catch(() => { }); throw new Error(this.msg(r.error)) }
+      if (!r.data || r.data.length < n) { await this.carregar().catch(() => { }); throw new Error('Não excluí a ND: ' + (r.data && r.data.length ? 'só ' + r.data.length + ' de ' + n + ' pagamentos saíram' : 'os pagamentos não saíram') + ' (você não tem permissão para excluir ou alguém já mexeu nela). A tela foi atualizada.') }
+    }
+    const r2 = await c.from('nd_notas').delete().eq('id', id).eq('empresa_id', this.emp).select();
+    if (r2.error) { await this.carregar().catch(() => { }); throw new Error((n ? 'Os ' + n + ' pagamento(s) foram excluídos, mas a ND não: ' : '') + this.msg(r2.error)) }
+    if (!r2.data || !r2.data.length) { await this.carregar().catch(() => { }); throw new Error((n ? 'Os ' + n + ' pagamento(s) foram excluídos, mas a ND não: ' : 'Não excluí: ') + 'a ND já tinha sido excluída ou você não tem permissão para excluir.') }
+    await this.limpar([a.path, ...a.ant.map(h => h.path)]); await this.carregar()
+  },
   /* ---------- pagamentos ---------- */
   camposPag(x) { return { data_pagamento: x.data, valor: Math.round(x.v * 100) / 100, obs: String(x.obs || '').trim() } },
   async registrarPag(x) {
