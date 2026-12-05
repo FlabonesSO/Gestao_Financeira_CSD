@@ -72,7 +72,7 @@ test('CC · sem o SQL do desconto (DSok falso) ou sem a coluna tipo: o desconto 
 });
 test('CC · campos: o tipo "desconto" vai na gravação só com a coluna tipo; pagamento e retenção como antes', () => {
   const { rdb } = load(); D(rdb);
-  assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'desconto', obs: ' ok ' }).tipo, 'desconto'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'desconto', obs: ' ok ' }).obs, 'ok');
+  assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'desconto', obs: ' ok ' }).tipo, 'desconto'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'desconto', obs: ' ok ' }).obs, 'OK'); /* V65 (pedido CF): a observação é gravada sem espaços nas pontas e em MAIÚSCULAS */
   assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'retencao', obs: '' }).tipo, 'retencao'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'pagamento', obs: '' }).tipo, 'pagamento'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, obs: '' }).tipo, 'pagamento');
   assert.equal(rdb.campos({ d: '2026-11-01', v: 0.1 + 0.2, t: 'desconto' }).valor, 0.3, 'valor arredondado em centavos');
   rdb.TPok = false; assert.deepEqual(Object.keys(rdb.campos({ d: '2026-11-01', v: 1, t: 'pagamento', obs: '' })), ['data_pagamento', 'valor', 'obs'], 'sem a coluna tipo, nada novo no corpo')

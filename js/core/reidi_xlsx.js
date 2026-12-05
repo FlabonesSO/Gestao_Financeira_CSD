@@ -22,11 +22,12 @@
    "Novo lançamento" · "Alteração de valor" · "Alteração de data" · "Alteração de valor e data", cada um com o dia, quem fez e, nas alterações, o valor/data de ANTES e de DEPOIS (RDB.obsTexto). Uma linha por evento, do mais antigo para o mais novo;
    compra sem histórico fica com a célula vazia. As colunas A..N, as fórmulas, a linha TOTAL, o Resumo Executivo e o filtro/ordenação do Excel seguem como eram (o filtro passou a cobrir também a coluna O). A coluna é só informativa:
    o "⬆ Importar planilha" lê as colunas pelo cabeçalho e ignora esta. Sem a coluna historico no banco (SQL ainda não rodado, RDB.HIok = false) a coluna sai vazia e RDB.expAviso avisa.
+   O Termo para assinatura (PDF; pedido CD) usa o MESMO nome, com a extensão .pdf (RDB.nomeExport(doc, de, ate, 'pdf'); ex.: 005-2026_Proj. REIDI_01-12-26 a 31-12-26.pdf), com as datas do horizonte do relatório.
    Sem over.arquivo (o "⬇ Exportar planilha (modelo)" da Projeção REIDI) o nome é o de sempre. Depende de: JSZip (js/vendor/jszip.min.js), RDB (reidi_dados.js) e saveAs (app.js). */
-RDB.nomeExport = function (doc, de, ate) {   /* de/ate = datas ISO (aaaa-mm-dd); do documento saem os caracteres que o Windows/Excel não aceitam em nome de arquivo (\ / : * ? " < > | e controles → "-") */
+RDB.nomeExport = function (doc, de, ate, ext) {   /* de/ate = datas ISO (aaaa-mm-dd); ext = extensão (padrão 'xlsx'; o Termo para assinatura pede 'pdf'); do documento saem os caracteres que o Windows/Excel não aceitam em nome de arquivo (\ / : * ? " < > | e controles → "-") */
   const d = iso => iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(2, 4),
     dc = String(doc == null ? '' : doc).replace(/[\u0000-\u001F\u007F\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80).replace(/[.\s]+$/g, '');
-  return (dc ? dc + '_' : '') + 'Proj. REIDI_' + d(de) + ' a ' + d(ate) + '.xlsx'
+  return (dc ? dc + '_' : '') + 'Proj. REIDI_' + d(de) + ' a ' + d(ate) + '.' + (String(ext || 'xlsx').replace(/[^A-Za-z0-9]/g, '') || 'xlsx')
 };
 /* JANELA "Baixar a planilha (modelo)" (pedido BV/BW; só administrador): a mesma para o botão "⬇ Planilha (modelo)" do relatório REIDI e para o "⬇ Exportar planilha (modelo)" da Projeção REIDI. Pergunta o DOCUMENTO e a DATA PREVISTA (De/Até),
    confere, fecha e baixa (RDB.exportar com apagar + periodo: só as compras desse período e só o SALDO A PAGAR) no arquivo RDB.nomeExport. RDB.expAbrir({doc, de, ate, depois(r, info), erro(e)}) abre a janela já preenchida; depois() recebe o que foi escolhido

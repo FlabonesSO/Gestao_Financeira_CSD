@@ -1,4 +1,5 @@
 /* Importar o Excel do REIDI (modelo "Projeção Mensal de Compras REIDI") para a tabela public.reidi_compras.
+   Pedido CF: fornecedor, item e pedido entram em MAIÚSCULAS (como no lançamento manual).
    O arquivo é lido AQUI, no navegador (SheetJS = XLSX); nada sobe antes de a pessoa conferir a prévia e confirmar (a tela está em js/modulos/reidi_lanc.js).
    COMO LÊ
      • procura a aba "Projeção de Compras" (ou a primeira aba que tenha as colunas) e, nela, a linha de cabeçalho: a primeira que tem
@@ -98,7 +99,7 @@ Object.assign(RDB, {
     const vo = val(vor, 'valor original'), vn = val(vnr, 'valor negociado');
     if (isFinite(vo) && isFinite(vn) && vn > vo) av.push('valor negociado maior que o original');
     let ba = this.vazio(bar) ? '' : this.isoData(bar, d1904); if (!this.vazio(bar) && !ba) { av.push('data base inválida: usei a de hoje'); }
-    return { n, f, i: this.lp(g('i')), cat: this.catImp(g('cat')), ped: this.pedImp(g('ped')), dt, rp: this.lp(g('rp'), 120), vo, vn, ba: ba || this.hoje(), er, av, sit: '' }
+    return { n, f: f.toUpperCase(), i: this.lp(g('i')).toUpperCase(), cat: this.catImp(g('cat')), ped: String(this.pedImp(g('ped'))).toUpperCase(), dt, /* pedido CF: texto das compras sempre em MAIÚSCULAS (a prévia já mostra como será gravado) */ rp: this.lp(g('rp'), 120), vo, vn, ba: ba || this.hoje(), er, av, sit: '' }
   },
   /* lê o arquivo (ArrayBuffer) e devolve {arq, aba, cab, linhas, vazias}; lança Error com mensagem clara se não achar as colunas */
   lerPlanilha(buf, arq) {

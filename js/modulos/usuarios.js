@@ -50,9 +50,9 @@ function uVer(id){const u=US.find(x=>x.id==id);if(!u)return;const e=PERM.efetiva
 let UF={u:null,ro:false};
 function uPermHtml(papel,marcadas,ro){
  if(papel=='admin')return '<div class="rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 px-3 py-2 text-sm">O <b>Administrador</b> tem acesso total: todos os relatórios e ações, mais Usuários, Termo para assinatura e Planilha (modelo) do REIDI. Para limitar o acesso, escolha outro perfil.</div>';
- const s=new Set(marcadas),bt='btn2 !py-1 !text-xs';
+ const s=new Set(marcadas),bt='btn2 !py-1 !text-xs',FIL=new Set(Object.values(PERM.FILHAS).flat());
  return `<div class="flex flex-wrap items-center gap-1.5 mb-2">${ro?'':`<button type="button" class="${bt}" onclick="uPdef()" title="Volta às permissões iniciais do perfil escolhido">Padrão do perfil</button><button type="button" class="${bt}" onclick="uPall(1)">Marcar tudo</button><button type="button" class="${bt}" onclick="uPall(0)">Limpar</button>`}<span id="uperm-n" class="ml-auto text-xs text-slate-500"></span></div>
- <div class="grid sm:grid-cols-2 gap-3">${PERM.GRUPOS.map(g=>`<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3" data-g="${g.g}"><div class="text-sm font-semibold mb-1">${g.ic} ${g.t}</div>${g.p.map(x=>`<label class="flex items-start gap-2 text-sm py-1 ${ro?'':'cursor-pointer'}"><input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" data-pk="${x.k}" ${s.has(x.k)?'checked':''} ${ro?'disabled':''} onchange="uPk(this)"><span>${x.t}<span class="block text-[11px] leading-snug text-slate-500">${x.d}</span></span></label>`).join('')}</div>`).join('')}</div>
+ <div class="grid sm:grid-cols-2 gap-3">${PERM.GRUPOS.map(g=>`<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3" data-g="${g.g}"><div class="text-sm font-semibold mb-1">${g.ic} ${g.t}</div>${g.p.map(x=>`<label class="flex items-start gap-2 text-sm py-1 ${ro?'':'cursor-pointer'}${FIL.has(x.k)?' ml-6':''}"><input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" data-pk="${x.k}" ${s.has(x.k)?'checked':''} ${ro?'disabled':''} onchange="uPk(this)"><span>${x.t}<span class="block text-[11px] leading-snug text-slate-500">${x.d}</span></span></label>`).join('')}</div>`).join('')}</div>
  <p class="text-[11px] text-slate-500 mt-2">Usuários, Termo para assinatura e Planilha (modelo) do REIDI são exclusivos do administrador.</p>`}
 const uPermLer=()=>[...document.querySelectorAll('#uperm [data-pk]:checked')].map(i=>i.dataset.pk),
  uPn=()=>{const n=$('#uperm-n');if(n)n.textContent=uPermLer().length+' de '+PERM.MARCAR_TUDO.length+' permissões marcadas'},
@@ -61,7 +61,11 @@ function uPk(el){const k=el.dataset.pk,q=x=>document.querySelector(`#uperm [data
  if(el.checked&&PERM.DEP[k])q(PERM.DEP[k]).checked=true;
  if(!el.checked)Object.keys(PERM.DEP).forEach(a=>{if(PERM.DEP[a]==k)q(a).checked=false});
  /* opções que se excluem (ex.: “Somente a aba Saída · Fornecedores” × “Visualizar o relatório”): a última marcada vence */
- if(el.checked)[k,PERM.DEP[k]].filter(Boolean).forEach(x=>(PERM.EXC[x]||[]).forEach(o=>{const c=q(o);if(c)c.checked=false}));uPn()}
+ if(el.checked)[k,PERM.DEP[k]].filter(Boolean).forEach(x=>(PERM.EXC[x]||[]).forEach(o=>{const c=q(o);if(c)c.checked=false}));
+ /* pedido CF · Controle de Aportes: o "ver" tem as ABAS (Mês, Acumulado). Marcar o "ver" sem nenhuma aba marca as duas; marcar uma aba já marca o "ver"; desmarcar a ÚLTIMA aba desmarca o "ver" e as ações dele (sem aba não há o que ver) */
+ Object.keys(PERM.FILHAS).forEach(v=>{const fs=PERM.FILHAS[v],cv=q(v);if(!cv)return;
+  if(fs.includes(k)&&!el.checked&&!fs.some(f=>q(f).checked)){cv.checked=false;Object.keys(PERM.DEP).forEach(a=>{if(PERM.DEP[a]==v)q(a).checked=false})}
+  if(cv.checked&&!fs.some(f=>q(f).checked))fs.forEach(f=>{q(f).checked=true})});uPn()}
 const uPall=on=>uPset(on?PERM.MARCAR_TUDO:[]),uPdef=()=>uPset(PERM.padrao($('#uf-r').value));
 /* trocou o perfil na janela → mostra as permissões do perfil novo (o mesmo perfil de antes mantém as do usuário) */
 function uRole(v){const u=UF.u;$('#uperm').innerHTML=uPermHtml(v,u&&u.papel==v?PERM.efetivas(u):PERM.padrao(v),UF.ro);uPn()}

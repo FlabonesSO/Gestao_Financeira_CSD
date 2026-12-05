@@ -1,4 +1,5 @@
 /* Dados do REIDI no Supabase — usado pelos módulos "Projeção REIDI" (lançamento) e "REIDI" (relatório).
+   • Pedido CF · MAIÚSCULAS: para() grava fornecedor, item e pedido, e campos() a observação do pagamento, SEMPRE em MAIÚSCULAS (categoria e responsável não mudam).
    • public.reidi_compras    → uma linha por compra lançada (incluir / editar / excluir)
    • public.reidi_pagamentos → um pagamento (data + valor) por linha, ligado à compra: uma compra pode ser paga em partes (supabase/reidi-pagamentos.sql).
                                O STATUS da compra é calculado: sem pagamento = A pagar · pago < negociado = Parcial · pago = negociado = Pago.
@@ -49,7 +50,7 @@ const RDB = {
   de(r) { const vo = +r.valor_original, vn = +r.valor_negociado, I = this.ident(vo, vn); /* pc = alíquota de referência e pa = % aplicado, SEMPRE pelo cálculo reverso (a coluna pc do banco é só um espelho) */
     return { id: r.id, f: r.fornecedor, i: r.item || '', cat: r.categoria || '', ped: r.pedido || '', dt: String(r.data_prevista).slice(0, 10), pc: I.al, pa: I.pa, rp: r.responsavel || '', vo, vn, ba: String(r.data_base || r.data_prevista).slice(0, 10), st: r.status == 'Pago' ? 'Pago' : r.status == 'Parcial' ? 'Parcial' : 'A pagar', pgs: [], pago: 0, ret: 0, dsc: 0, sd: vn, pf: 0, up: '', cp: r.criado_por || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', hi: Array.isArray(r.historico) ? r.historico : [] } },   /* hi = histórico gravado pelo banco (supabase/reidi-observacao.sql): novo lançamento e alterações de valor/data; alimenta a coluna OBSERVAÇÃO da planilha (modelo) */
   /* o status só é enviado no modo antigo: com a tabela de pagamentos o banco CALCULA o status (qualquer valor enviado seria ignorado) */
-  para(x) { const vo = Math.round(x.vo * 100) / 100, vn = Math.round(x.vn * 100) / 100, o = { fornecedor: String(x.f || '').trim(), item: String(x.i || '').trim(), categoria: String(x.cat || '').trim() || 'Previsão', pedido: String(x.ped || '').trim(), data_prevista: x.dt, pc: this.ident(vo, vn).al, responsavel: String(x.rp || '').trim(), valor_original: vo, valor_negociado: vn, data_base: x.ba }; if (!this.PGok) o.status = x.st == 'Pago' ? 'Pago' : 'A pagar'; return o },
+  para(x) { const vo = Math.round(x.vo * 100) / 100, vn = Math.round(x.vn * 100) / 100, o = { fornecedor: String(x.f || '').trim().toUpperCase(), item: String(x.i || '').trim().toUpperCase(), categoria: String(x.cat || '').trim() || 'Previsão', pedido: String(x.ped || '').trim().toUpperCase(), data_prevista: x.dt, pc: this.ident(vo, vn).al, responsavel: String(x.rp || '').trim(), valor_original: vo, valor_negociado: vn, data_base: x.ba }; if (!this.PGok) o.status = x.st == 'Pago' ? 'Pago' : 'A pagar'; return o },
   /* ---------- pagamentos parciais ---------- */
   c(n) { return Math.round((+n || 0) * 100) }, r2(c) { return c / 100 }, /* contas SEMPRE em centavos inteiros (sem resíduo de ponto flutuante) */
   semTabela(e) { return /PGRST205|PGRST200|42P01|schema cache|does not exist|could not find the table/i.test(String((e && (e.message || e.code)) || e || '') + ' ' + String((e && e.code) || '')) },
@@ -99,7 +100,7 @@ const RDB = {
     if (this.c(x.v) > sd) return 'O valor ' + vl + ' (' + f(x.v) + ') passa do saldo da compra (' + f(this.r2(sd)) + '). Total negociado ' + f(k.vn) + ', já ' + (ret ? 'quitado (pago + retido) ' : dsc ? 'quitado ' : 'pago ') + f(this.r2(ja)) + '. Se o valor combinado mudou, edite o valor negociado da compra.';
     return ''
   },
-  campos(x) { const o = { data_pagamento: x.d, valor: this.r2(this.c(x.v)), obs: String(x.obs || '').trim() }; if (this.TPok) o.tipo = this.ehRet(x) ? 'retencao' : this.ehDesc(x) ? 'desconto' : 'pagamento'; return o }, /* sem a coluna tipo (SQL não rodado) não envia nada novo */
+  campos(x) { const o = { data_pagamento: x.d, valor: this.r2(this.c(x.v)), obs: String(x.obs || '').trim().toUpperCase() }; if (this.TPok) o.tipo = this.ehRet(x) ? 'retencao' : this.ehDesc(x) ? 'desconto' : 'pagamento'; return o }, /* sem a coluna tipo (SQL não rodado) não envia nada novo */
   async pagar(cid, x) {
     if (!this.PGok) throw new Error(this.msg({ code: 'PGRST205' })); const e = this.valida(x, cid); if (e) throw new Error(e);
     const r = await this.cli().from(this.PT).insert({ compra_id: cid, ...this.campos(x) }).select().single(); if (r.error) throw new Error(this.msg(r.error));

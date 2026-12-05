@@ -1,6 +1,9 @@
 /* Módulo "Projeção REIDI" · lançamento das compras previstas (INCLUIR · EDITAR · EXCLUIR) + exportação da planilha no modelo.
    As áreas responsáveis lançam aqui; o relatório REIDI lê os mesmos dados (js/core/reidi_dados.js → tabela public.reidi_compras),
    então cada lançamento aparece na hora para todos os usuários, em qualquer navegador.
+   MAIÚSCULAS (pedido CF): fornecedor, item, nº do pedido e a observação do pagamento saem SEMPRE em MAIÚSCULAS: o campo converte na hora em que a pessoa digita ou cola (up(), sem mexer no cursor; não interfere enquanto
+     o acento está sendo composto), o visual também é maiúsculo (classe uppercase) e a gravação converte de novo (lido() aqui e RDB.para/RDB.campos em reidi_dados.js); a importação do Excel faz o mesmo (reidi_importar.js).
+     Categoria e responsável não mudam. Lançamentos antigos continuam como estão até alguém editá-los (ao salvar, vão para maiúsculas).
    PAGAMENTO PARCIAL: ao mudar o Status para "Pago" abre uma janela pedindo o VALOR PAGO e a DATA DO PAGAMENTO (o valor sugerido é o saldo; pode ser só uma parte da compra).
      Cada pagamento fica em public.reidi_pagamentos (supabase/reidi-pagamentos.sql); o status é calculado: A pagar → Parcial (pago < negociado) → Pago (pago = negociado). O banco recusa pagamento acima do saldo.
      O relatório REIDI › REIDI Realizado mostra o valor original, o valor pago e a economia (pedido P: sem as colunas Total e Saldo). "💰 N pagamento(s)" lista, edita e exclui os pagamentos de uma compra. Voltar para "A pagar" exclui os pagamentos da compra.
@@ -152,12 +155,12 @@
   /* ---------- formulário (incluir / editar) ---------- */
   function form(id) {
     const x = id ? RDB.L.find(r => r.id == id) : null; if (id && (!x || !pode(x))) return; EDIT = id || null;
-    const sup = [...new Set(RDB.L.map(r => r.f))].sort(), cats = [...new Set(['Pedido de Compra', 'Previsão', 'Doc Faturado', 'Cotação', ...(x && x.cat ? [x.cat] : [])])], /* "Doc Faturado" = compra que já tem NF (documento faturado) · "Cotação" = pesquisa de mercado */
+    const sup = [...new Set(RDB.L.map(r => String(r.f || '').trim().toUpperCase()).filter(Boolean))].sort(), cats = [...new Set(['Pedido de Compra', 'Previsão', 'Doc Faturado', 'Cotação', ...(x && x.cat ? [x.cat] : [])])], /* "Doc Faturado" = compra que já tem NF (documento faturado) · "Cotação" = pesquisa de mercado */
       v = x || { f: '', i: '', st: 'A pagar', cat: 'Previsão', ped: '', dt: '', rp: eu(), vo: '', vn: '', ba: RDB.hoje() }, L = (t, h) => `<label class="block text-xs text-slate-500 mb-1">${t}${h ? ' <span class="text-slate-400">' + h + '</span>' : ''}</label>`;
     mo(`<h2 class="text-lg font-bold mb-3">${x ? 'Editar compra' : 'Incluir compra'}</h2><div class="max-h-[70vh] overflow-y-auto pr-1">
-    ${L('Fornecedor *')}<input id="lf-f" class="inp w-full mb-3" list="lf-fl" value="${esc(v.f)}" autocomplete="off"><datalist id="lf-fl">${sup.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
-    ${L('Item / descrição')}<input id="lf-i" class="inp w-full mb-3" value="${esc(v.i)}">
-    <div class="grid grid-cols-2 gap-3 mb-3"><div>${L('Categoria')}<select id="lf-c" class="inp w-full">${cats.map(c => `<option value="${esc(c)}" ${c == v.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div>${L('Nº pedido / processo / NF')}<input id="lf-p" class="inp w-full" value="${esc(v.ped)}"></div></div>
+    ${L('Fornecedor *')}<input id="lf-f" class="inp w-full mb-3 uppercase" list="lf-fl" value="${esc(v.f)}" autocomplete="off" oninput="lanc.up(event)" oncompositionend="lanc.up(event)"><datalist id="lf-fl">${sup.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    ${L('Item / descrição')}<input id="lf-i" class="inp w-full mb-3 uppercase" value="${esc(v.i)}" oninput="lanc.up(event)" oncompositionend="lanc.up(event)">
+    <div class="grid grid-cols-2 gap-3 mb-3"><div>${L('Categoria')}<select id="lf-c" class="inp w-full">${cats.map(c => `<option value="${esc(c)}" ${c == v.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div>${L('Nº pedido / processo / NF')}<input id="lf-p" class="inp w-full uppercase" value="${esc(v.ped)}" oninput="lanc.up(event)" oncompositionend="lanc.up(event)"></div></div>
     <div class="grid grid-cols-2 gap-3 mb-1"><div>${L('Data prevista de pagamento *')}<input id="lf-d" type="date" class="inp w-full" value="${esc(v.dt)}" oninput="lanc.pv()"></div><div>${adm() ? `${L('De quem é o lançamento? *')}<select id="lf-r" class="inp w-full" title="Escolha o responsável por este lançamento: é o nome que aparece na tabela. O seu nome só fica se o lançamento for seu."><option value="">Selecione…</option>${resps(x ? v.rp : '').map(n => `<option value="${esc(n)}" ${x && N(n) == N(v.rp) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `${L('Responsável', x ? '(quem lançou)' : '(seu nome de cadastro)')}<input id="lf-r" class="inp w-full opacity-80" value="${esc(v.rp || eu())}" readonly tabindex="-1" title="O responsável é quem lança a compra e não pode ser alterado">`}</div></div>
     <p id="lf-pg" class="text-xs text-slate-500 mb-3"></p>
     <div class="mb-2">${L('Regime de PIS/COFINS', '(calcula um valor a partir do outro)')}<select id="lf-rg" class="inp w-full" onchange="lanc.rg()"><option value="">Selecione o regime…</option>${RDB.REGIMES.map(r => `<option value="${r.k}">${esc(r.nome)} · ${pct(r.al)}</option>`).join('')}</select></div>
@@ -168,9 +171,11 @@
     <p id="lf-e" class="hidden text-sm text-rose-500 mb-3"></p><div class="flex justify-end gap-2"><button class="btn2" onclick="closeMd()">Cancelar</button><button id="lf-ok" class="btn" onclick="lanc.sv()">${x ? 'Salvar alterações' : 'Incluir compra'}</button></div>`);
     SRC = ''; pv(); foco('lf-f')
   }
+  /* pedido CF: o que a pessoa digita em Fornecedor, Item/descrição, Nº pedido/processo/NF e na Observação do pagamento vira MAIÚSCULA na hora (mantendo o cursor onde estava; durante a composição de acento — tecla morta — espera terminar) e de novo ao gravar (lido() e RDB.para/campos) */
+  function up(e) { const el = e && e.target; if (!el || e.isComposing) return; const v = el.value, u = v.toUpperCase(); if (u === v) return; const a = el.selectionStart, b = el.selectionEnd; el.value = u; if (u.length === v.length) { try { el.setSelectionRange(a, b) } catch (x) { } } }
   const g = id => (document.getElementById(id) || {}).value || '';
   /* lê o formulário; pc (alíquota de referência) NÃO é digitado: sai do cálculo reverso entre o valor original e o valor negociado */
-  function lido() { const vo = num(g('lf-vo')), vn = num(g('lf-vn')); return { f: g('lf-f').trim(), i: g('lf-i').trim(), cat: g('lf-c').trim() || 'Previsão', ped: g('lf-p').trim(), dt: g('lf-d'), pc: !isNaN(vo) && !isNaN(vn) ? RDB.ident(vo, vn).al : NaN, rp: g('lf-r').trim(), vo, vn, st: g('lf-s') == 'Pago' ? 'Pago' : 'A pagar', ba: g('lf-b') || RDB.hoje() } }
+  function lido() { const vo = num(g('lf-vo')), vn = num(g('lf-vn')); return { f: g('lf-f').trim().toUpperCase(), i: g('lf-i').trim().toUpperCase(), cat: g('lf-c').trim() || 'Previsão', ped: g('lf-p').trim().toUpperCase(), dt: g('lf-d'), pc: !isNaN(vo) && !isNaN(vn) ? RDB.ident(vo, vn).al : NaN, rp: g('lf-r').trim(), vo, vn, st: g('lf-s') == 'Pago' ? 'Pago' : 'A pagar', ba: g('lf-b') || RDB.hoje() } }
   /* ---------- calculadora (pedido AX): regime de PIS/COFINS + valor original ↔ valor negociado ---------- */
   let SRC = '';   /* campo que a pessoa digitou por último: 'vo' ou 'vn' */
   const rgSel = () => RDB.regime(g('lf-rg')), campo = k => document.getElementById(k == 'vo' ? 'lf-vo' : 'lf-vn'), auto = e => !!e && e.dataset.auto == '1';
@@ -344,7 +349,7 @@
       ${sel}<div class="flex items-end justify-between gap-2">${L(X.val + ' *', '(R$)')}<button type="button" class="text-xs text-indigo-600 dark:text-indigo-300 hover:underline mb-1" onclick="lanc.psd()" title="Preenche com o saldo da compra">usar o saldo (${m2(sd / 100)})</button></div>
       <input id="pg-v" class="inp w-full mb-3 text-right tabular-nums text-lg font-semibold" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(vv)}" oninput="lanc.pi()" onblur="lanc.vf(this)" onfocus="this.select()" onkeydown="lanc.kd(event)">
       ${L('Data ' + X.de + ' *')}<input id="pg-d" type="date" class="inp w-full mb-3" min="2000-01-01" max="${hoje}" value="${esc(dd)}" oninput="lanc.pi()" onkeydown="lanc.kd(event)">
-      ${L('Observação', X.obs)}<input id="pg-o" class="inp w-full mb-3" maxlength="300" value="${esc(oo)}" onkeydown="lanc.kd(event)">
+      ${L('Observação', X.obs)}<input id="pg-o" class="inp w-full mb-3 uppercase" maxlength="300" value="${esc(oo)}" oninput="lanc.up(event)" oncompositionend="lanc.up(event)" onkeydown="lanc.kd(event)">
       <p id="pg-i" class="text-sm rounded-lg bg-slate-500/10 px-3 py-2 mb-3 min-h-[3.25rem]"></p>
       <p id="pg-e" class="hidden text-sm text-rose-500 mb-3"></p>
       <div class="flex justify-end gap-2"><button class="btn2" onclick="lanc.pc()">Cancelar</button><button id="pg-ok" class="btn" onclick="lanc.ps()">${p ? 'Salvar alterações' : X.reg}</button></div>`);
@@ -493,7 +498,7 @@
   } catch (e) { }
 
   window.lanc = {
-    show() { MSG = ''; SEL.clear(); LOTE = null; MO = false; render(); nuvem(); usuarios() }, f: form, pv, sv, del,
+    show() { MSG = ''; SEL.clear(); LOTE = null; MO = false; render(); nuvem(); usuarios() }, f: form, pv, sv, del, up,
     cc(k) { const e = campo(k); if (!e) return; delete e.dataset.auto; SRC = k; calc(k == 'vo' ? 'vn' : 'vo'); pv() },   /* digitou um valor: calcula o outro */
     rg() { if (!rgSel()) ['vo', 'vn'].forEach(k => { const e = campo(k); if (auto(e)) { e.value = ''; delete e.dataset.auto } }); else calc(SRC == 'vn' ? 'vo' : 'vn'); pv() },   /* trocou o regime: refaz o campo calculado (ou limpa, sem regime) */
     cv(k) { const r = rgSel(), e = campo(k), o = campo(k == 'vo' ? 'vn' : 'vo'); if (!r || !e || !o) return; const a = num(o.value); if (o.value.trim() === '' || isNaN(a) || a < 0) return; e.value = m2(k == 'vn' ? RDB.vnDe(a, r.al) : RDB.voDe(a, r.al)); e.dataset.auto = '1'; pv() },   /* botões “↻ Calcular…”: forçam a conta */ pl: pagLista, pf: pagForm, ptipo, pi, ps, pc, pd: pagDel, px() { PLID = null; closeMd() },

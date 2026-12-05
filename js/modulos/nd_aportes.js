@@ -3,7 +3,7 @@
    • OS DOIS CRITÉRIOS DE DATA NUNCA SE MISTURAM e a data usada aparece em cada bloco: COMPETÊNCIA (mês da despesa da ND) × DATA DO PAGAMENTO (dia em que o dinheiro saiu do caixa).
      Uma ND de setembro paga em dezembro conta como emitida em setembro e como paga em dezembro.
    • O cálculo é todo de js/core/nd_calculo.js (NDC, em centavos, testado contra um cálculo independente); os dados são de js/core/nd_dados.js (NDD → Supabase, sempre por empresa); o Excel e o PDF são de js/core/nd_export.js (NDX).
-   • Quem pode: nd.ver vê as duas abas e abre o PDF da ND · nd.lancar lança/edita NDs e pagamentos · nd.excluir exclui · nd.importar importa a planilha-mestre · SÓ O ADMINISTRADOR: aportes (chamado, depósito,
+   • Quem pode: nd.ver abre o módulo e o PDF da ND; as ABAS vêm de nd.mes (Mês) e nd.acumulado (Acumulado), marcadas pelo administrador em Usuários (pedido CF) · nd.lancar lança/edita NDs e pagamentos · nd.excluir exclui · nd.importar importa a planilha-mestre · SÓ O ADMINISTRADOR: aportes (chamado, depósito,
      compensação), simulador, Parâmetros (Consorciadas, participações, prazo, representantes) e exportações. O banco é quem barra de verdade (RLS); aqui só se mostra/esconde.
    MÓDULO ISOLADO: usa de js/core: $, PERM, mo/closeMd/dlg (usuarios.js), aviso (main.js), NFV (nf_visualizador.js), NDC, NDD, NDX. */
 (() => {
@@ -22,6 +22,8 @@
     fnum = c => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     el = id => document.getElementById(id), g = id => (el(id) || {}).value || '', ck = id => !!(el(id) || {}).checked,
     can = k => PERM.tem(k), adm = () => typeof ROLE != 'undefined' && ROLE == 'admin',
+    /* pedido CF: as ABAS que a pessoa enxerga são as que o administrador marcou em Usuários (nd.mes · nd.acumulado); o administrador vê as duas. Só controla o que a tela mostra: os dados seguem liberados pelo nd.ver no banco */
+    abaOk = a => can(a == 'acum' ? 'nd.acumulado' : 'nd.mes'), algumaAba = () => abaOk('mes') || abaOk('acum'),
     cod = id => (NDD.cons(id) || {}).cod || '—', ord = id => (NDD.cons(id) || {}).ordem || 0;
 
   /* ---------- visual (o mesmo padrão dos outros módulos: cartões, chips de status, tabelas) ---------- */
@@ -104,7 +106,7 @@
     return `<div class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm mb-4" data-outras-comp role="note">
       <p class="mb-2"><b>Este bloco mostra só as NDs com competência em ${esc(mlong(MS))}.</b> Há ${qtd} ND${qtd == 1 ? '' : 's'} com saldo a pagar em outras competências (${rs(tot)}). Clique no mês para ver:</p>
       <div class="flex flex-wrap items-center gap-2">${L.map(([m, o]) => `<button type="button" class="btn2 !py-1 !px-2.5 text-xs" data-na="mes-ir" data-m="${m}" data-qtd="${o.qtd}" title="Ver as NDs da competência ${esc(mlong(m))}">${esc(mlong(m))} · ${o.qtd} ND${o.qtd == 1 ? '' : 's'} · ${rs(o.saldo)}</button>`).join('')}
-        <button type="button" class="text-xs underline text-indigo-700 dark:text-indigo-300" data-na="abertas-ir">Ver todas no Acumulado (NDs em aberto)</button></div></div>`
+        ${abaOk('acum') ? '<button type="button" class="text-xs underline text-indigo-700 dark:text-indigo-300" data-na="abertas-ir">Ver todas no Acumulado (NDs em aberto)</button>' : ''}</div></div>`
   }
   const ndComp = (num, v) => `<span class="font-semibold">${esc(num)}</span><br><span class="text-xs text-slate-500 dark:text-slate-400">${rs(v)}</span>`,
     ndLink = (n, num) => n ? `<button type="button" class="font-semibold text-indigo-700 dark:text-indigo-300 hover:underline" data-na="nd-ver" data-id="${n.id}" title="Abrir a ND">${esc(num)}</button>${n.path ? ` <span title="Tem PDF anexado" aria-label="Tem PDF anexado">📎</span>` : ''}` : esc(num),
@@ -168,16 +170,18 @@
   /* ============================================================ CASCA DA TELA ============================================================ */
   const BTN = (a, t, ex, cls) => `<button type="button" class="${cls || 'btn2'} ${ex && ex.c || ''}" data-na="${a}" ${ex && ex.p ? `data-perm="${ex.p}"` : ''}>${t}</button>`;
   function casca() {
-    const sel = NDD.EMPS.length > 1 ? `<label class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-2">Empresa<select id="nd-emp" class="inp normal-case tracking-normal font-normal text-sm" data-nc="emp">${NDD.EMPS.map(e => `<option value="${e.id}" ${e.id == NDD.emp ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>` : '';
+    const abas = [['mes', '📅 Mês'], ['acum', '📊 Acumulado']].filter(([a]) => abaOk(a)),   /* uma aba só: não há o que alternar, a barra some */
+      sel = NDD.EMPS.length > 1 ? `<label class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-2">Empresa<select id="nd-emp" class="inp normal-case tracking-normal font-normal text-sm" data-nc="emp">${NDD.EMPS.map(e => `<option value="${e.id}" ${e.id == NDD.emp ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>` : '';
     VIEW.innerHTML = `<header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-extrabold">Controle de Aportes</h1><p class="text-sm text-slate-500 dark:text-slate-400">Notas de Débito das Consorciadas e aportes ao CSD${NDD.EMPRESA ? ' · ' + esc(NDD.EMPRESA.nome) : ''}</p></div>
       <div class="flex flex-wrap items-center gap-2" id="nd-botoes">${sel}${BTN('novo-nd', '＋ Lançar ND', { p: 'nd.lancar' })}${BTN('novo-pag', '＋ Pagamento', { p: 'nd.lancar' })}${BTN('aportes', 'Aportes', { c: 'adm' })}${BTN('importar', '⬆ Importar planilha', { p: 'nd.importar' })}${BTN('excel', '⬇ Excel', { c: 'adm' })}${BTN('pdf', '⬇ PDF', { c: 'adm' })}${BTN('params', '⚙ Parâmetros', { c: 'adm' })}</div></header>
       <p id="nd-msg" role="status" class="hidden text-sm rounded-lg px-3 py-2"></p>
-      <div role="tablist" class="flex gap-2"><button type="button" role="tab" class="btn" data-na="aba" data-aba="mes" aria-selected="true">📅 Mês</button><button type="button" role="tab" class="btn2" data-na="aba" data-aba="acum" aria-selected="false">📊 Acumulado</button></div>
+      <div role="tablist" class="flex gap-2${abas.length < 2 ? ' hidden' : ''}" data-abas="${abas.map(a => a[0]).join(',')}">${abas.map(([a, t]) => `<button type="button" role="tab" class="${a == 'mes' ? 'btn' : 'btn2'}" data-na="aba" data-aba="${a}" aria-selected="${a == 'mes'}">${t}</button>`).join('')}</div>
       <div class="card" id="nd-filtros"></div><div id="nd-painel" class="space-y-4"></div>
       <footer class="pt-2 pb-8 text-center text-xs text-slate-500 dark:text-slate-500">Base: NPO itens 3.4, 3.8.10, 3.8.11, 4.1.1 e 4.1.3</footer>`;
     MONTADO = true
   }
   function filtros() {
+    if (!algumaAba()) { el('nd-filtros').className = 'hidden'; el('nd-filtros').innerHTML = ''; return } el('nd-filtros').className = 'card';
     const L = meses(), lb = 'text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex flex-col gap-1', cl = 'inp normal-case tracking-normal font-normal text-sm w-full';
     el('nd-filtros').innerHTML = TAB == 'mes'
       ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end"><label class="${lb}">Mês / ano<select id="nd-f-mes" class="${cl}" data-nc="mes">${opMes(MS, L)}</select></label><label class="${lb}">Consorciada<select id="nd-f-cons" class="${cl}" data-nc="cons">${opCons()}</select></label><span class="text-xs text-slate-500 dark:text-slate-400 self-center">padrão: mês atual</span></div>`
@@ -190,19 +194,20 @@
     if (CARREGANDO && !NDD.ok) { P.innerHTML = `<div class="card text-sm text-slate-500" data-estado="carregando">Carregando…</div>`; return }
     if (!NDD.EMPS.length) { P.innerHTML = `<div class="card text-sm text-slate-600 dark:text-slate-300" data-estado="sem-empresa">Seu usuário ainda não está vinculado a nenhuma empresa. Peça ao administrador do sistema.</div>`; return }
     if (!NDD.CONS.length) { P.innerHTML = `<div class="card text-sm text-slate-600 dark:text-slate-300" data-estado="sem-cons">Ainda não há Consorciadas cadastradas. ${adm() ? 'Abra <b>⚙ Parâmetros</b> para cadastrar as Consorciadas e as participações.' : 'Aguarde o administrador cadastrar as Consorciadas.'}</div>`; return }
+    if (!algumaAba()) { P.innerHTML = `<div class="card text-sm text-slate-600 dark:text-slate-300" data-estado="sem-aba">Seu acesso ao Controle de Aportes ainda não inclui nenhuma aba (Mês ou Acumulado). Peça ao administrador para marcá-las em Usuários.</div>`; return }
     garante(); P.innerHTML = TAB == 'mes' ? abaMes() : abaAcum()
   }
   let HDR = '';
-  function pinta() { const h = NDD.emp + '|' + NDD.EMPS.length; if (!MONTADO || h != HDR) { casca(); HDR = h } filtros(); painel() }
+  function pinta() { const h = NDD.emp + '|' + NDD.EMPS.length; if (!MONTADO || h != HDR) { casca(); HDR = h } if (!abaOk(TAB)) TAB = abaOk('mes') ? 'mes' : abaOk('acum') ? 'acum' : TAB; /* sem a aba do estado atual: vai para a que a pessoa pode ver */ filtros(); painel() }
   function msg(t, erro) { MSG = t; ERRO = !!erro; const e = el('nd-msg'); if (!e) return; e.textContent = t || ''; e.className = t ? 'text-sm rounded-lg px-3 py-2 ' + (erro ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300') : 'hidden' }
 
   /* ============================================================ AÇÕES (delegação de eventos) ============================================================ */
   const ACOES = {
-    aba: b => { TAB = b.dataset.aba; filtros(); painel() },
+    aba: b => { if (!abaOk(b.dataset.aba)) return; TAB = b.dataset.aba; filtros(); painel() },
     exp: b => { const m = b.dataset.m; ABRE.has(m) ? ABRE.delete(m) : ABRE.add(m); painel() },
     'nd-ver': b => ndVer(b.dataset.id), dep: b => apDep(NDD.PCS.find(q => q.id == b.dataset.id)),
     'pag-ed': b => formPag(b.dataset.id, ''), 'pag-ex': b => ACTMOD['pag-ex'](b.dataset.id, 'lista'),
-    'mes-ir': b => { MS = b.dataset.m; filtros(); painel() }, 'abertas-ir': () => { TAB = 'acum'; filtros(); painel() },
+    'mes-ir': b => { MS = b.dataset.m; filtros(); painel() }, 'abertas-ir': () => { if (!abaOk('acum')) return; TAB = 'acum'; filtros(); painel() },
     'novo-nd': () => formND(null), 'novo-pag': () => formPag(null, ''), aportes: () => apLista(), importar: () => impAbrir(), params: () => parAbrir(), sim: () => simAbrir(),
     excel: () => exporta('excel'), pdf: () => exporta('pdf')
   };

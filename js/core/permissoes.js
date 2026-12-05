@@ -37,15 +37,20 @@ const PERM = (() => {
       { k: 'seg.ver', t: 'Visualizar o relatório', d: 'Ver as empresas, os tipos de seguro e os pagamentos; visualizar e baixar os comprovantes; exportar Excel' },
       { k: 'seg.lancar', t: 'Cadastrar e registrar', d: 'Cadastrar e editar empresas e tipos de seguro; registrar e editar pagamentos e anexar o comprovante' },
       { k: 'seg.excluir', t: 'Excluir', d: 'Excluir empresas (sem pagamentos) e pagamentos, com os comprovantes, e tipos de seguro da lista' }] },
-    { g: 'nd', t: 'Controle de Aportes', s: 'Aportes', ic: '🏦', p: [
-      { k: 'nd.ver', t: 'Visualizar o relatório', d: 'Ver as abas Mês e Acumulado (NDs, pagamentos e aportes) e abrir o PDF das NDs. Aportes, Parâmetros, simulador e exportações são só do administrador' },
+    { g: 'nd', t: 'Controle de Aportes', s: 'Aportes', ic: '🤝', p: [
+      { k: 'nd.ver', t: 'Visualizar o relatório', d: 'Abrir o Controle de Aportes e o PDF das NDs; as abas que a pessoa enxerga são as marcadas abaixo. Aportes, Parâmetros, simulador e exportações são só do administrador' },
+      { k: 'nd.mes', t: 'Aba Mês', d: 'Ver a aba Mês: pagamentos do mês no caixa, NDs da competência e aportes do mês', s: 'Aportes · Mês' },
+      { k: 'nd.acumulado', t: 'Aba Acumulado', d: 'Ver a aba Acumulado: período, posição por Consorciada, evolução mês a mês, NDs em aberto e aportes', s: 'Aportes · Acumulado' },
       { k: 'nd.lancar', t: 'Lançar NDs e pagamentos', d: 'Lançar e editar NDs e pagamentos e anexar o PDF da ND' },
       { k: 'nd.excluir', t: 'Excluir NDs e pagamentos', d: 'Excluir NDs (sem pagamento), pagamentos e PDFs' },
       { k: 'nd.importar', t: 'Importar a planilha-mestre', d: 'Importar NDs e pagamentos da planilha (atualiza o que mudou e nunca apaga)' }] }
   ];
   const TODAS = GRUPOS.flatMap(g => g.p.map(x => x.k)),
     /* quem recebe uma ação recebe junto o "ver" do mesmo relatório (igual a public.perm_fechamento) */
-    DEP = { 'fundo.publicar': 'fundo.ver', 'fat.anexar': 'fat.ver', 'fat.excluir': 'fat.ver', 'receber.lancar': 'receber.ver', 'receber.excluir': 'receber.ver', 'reidi.parametros': 'reidi.ver', 'fluxo.publicar': 'fluxo.ver', 'dash.publicar': 'dash.ver', 'seg.lancar': 'seg.ver', 'seg.excluir': 'seg.ver', 'nd.lancar': 'nd.ver', 'nd.excluir': 'nd.ver', 'nd.importar': 'nd.ver' },
+    DEP = { 'fundo.publicar': 'fundo.ver', 'fat.anexar': 'fat.ver', 'fat.excluir': 'fat.ver', 'receber.lancar': 'receber.ver', 'receber.excluir': 'receber.ver', 'reidi.parametros': 'reidi.ver', 'fluxo.publicar': 'fluxo.ver', 'dash.publicar': 'dash.ver', 'seg.lancar': 'seg.ver', 'seg.excluir': 'seg.ver', 'nd.mes': 'nd.ver', 'nd.acumulado': 'nd.ver', 'nd.lancar': 'nd.ver', 'nd.excluir': 'nd.ver', 'nd.importar': 'nd.ver' },
+    /* pedido CF: o "ver" do Controle de Aportes tem as ABAS que o administrador marca para cada usuário (Mês e/ou Acumulado). Ter o "ver" exige ao menos UMA aba: na tela de Usuários, marcar o "ver" marca as duas e desmarcar a última aba desmarca o "ver".
+       Registro antigo, só com o "ver" (o relatório sempre mostrou as duas abas), vale como as DUAS abas — igual ao supabase/nd-abas.sql, que grava isso no banco; assim ninguém perde acesso entre subir o site e rodar o SQL */
+    FILHAS = { 'nd.ver': ['nd.mes', 'nd.acumulado'] },
     /* permissões iniciais de cada perfil = o acesso que cada perfil sempre teve (igual a public.perm_padrao) */
     /* alternativa restrita → o "ver" que a substitui (igual a public.perm_fechamento): quem tem o "ver" (ou uma ação que o exige) não guarda a restrita */
     SUB = { 'dash.fornecedores': 'dash.ver' },
@@ -63,12 +68,13 @@ const PERM = (() => {
 
   const conhecidas = l => (Array.isArray(l) ? l : []).filter(k => TODAS.includes(k)),
     ordem = s => TODAS.filter(k => s.has(k)),
+    comAbas = s => { Object.keys(FILHAS).forEach(v => { if (s.has(v) && !FILHAS[v].some(k => s.has(k))) FILHAS[v].forEach(k => s.add(k)) }); return s },
     semSub = s => { Object.keys(SUB).forEach(a => { if (s.has(SUB[a])) s.delete(a) }); return s },   /* quem tem o "ver" não precisa da alternativa restrita (registro gravado fora do site) */
     /* acrescenta o "ver" de cada ação marcada; remove repetidas e fora do catálogo; devolve na ordem do catálogo */
-    fecha = l => { const s = new Set(conhecidas(l)); s.forEach(k => { if (DEP[k]) s.add(DEP[k]) }); return ordem(semSub(s)) },
+    fecha = l => { const s = new Set(conhecidas(l)); s.forEach(k => { if (DEP[k]) s.add(DEP[k]) }); return ordem(comAbas(semSub(s))) },
     padrao = papel => (PADRAO[papel] || []).slice(),
     /* o que a linha de public.perfis dá a esse usuário. Igual ao banco: administrador tem tudo; lista nula (usuário anterior ao permissoes.sql) = padrão do perfil */
-    efetivas = u => !u ? [] : u.papel == 'admin' ? TODAS.slice() : Array.isArray(u.permissoes) ? ordem(semSub(new Set(conhecidas(u.permissoes)))) : padrao(u.papel),
+    efetivas = u => !u ? [] : u.papel == 'admin' ? TODAS.slice() : Array.isArray(u.permissoes) ? ordem(comAbas(semSub(new Set(conhecidas(u.permissoes))))) : padrao(u.papel),
     igual = (a, b) => { const x = ordem(new Set(conhecidas(a))), y = ordem(new Set(conhecidas(b))); return x.length == y.length && x.every((k, i) => k == y[i]) };
 
   /* carrega as permissões do usuário que acabou de entrar (linha de public.perfis). legado = o banco ainda não tem a coluna (permissoes.sql não rodou) */
@@ -84,7 +90,7 @@ const PERM = (() => {
   const tem = k => ADM || SET.has(k),
     algum = (...ks) => ks.some(tem);
   /* grupos que a lista libera (tabela de Usuários): conta o grupo que tem o "ver" ou a alternativa restrita dele; s = rótulo curto (o da restrita quando é o único acesso do grupo) */
-  const chips = e => GRUPOS.map(g => { const k0 = g.p[0].k; if (e.includes(k0)) return { s: g.s, t: g.t }; const alt = g.p.find(x => SUB[x.k] == k0 && e.includes(x.k)); return alt ? { s: alt.s || g.s, t: g.t + ' · ' + alt.t } : null }).filter(Boolean);
+  const chips = e => GRUPOS.map(g => { const k0 = g.p[0].k; if (e.includes(k0)) { const fs = (FILHAS[k0] || []).filter(k => e.includes(k)); if (fs.length && fs.length < FILHAS[k0].length) { const ps = g.p.filter(x => fs.includes(x.k)); return { s: ps.map(x => x.s || x.t).join(' + '), t: g.t + ' · ' + ps.map(x => x.t).join(' + ') } } return { s: g.s, t: g.t } } /* só algumas abas (ex.: só o Mês): o rótulo diz qual */ const alt = g.p.find(x => SUB[x.k] == k0 && e.includes(x.k)); return alt ? { s: alt.s || g.s, t: g.t + ' · ' + alt.t } : null }).filter(Boolean);
   /* erros de permissão do banco / da Edge Function em português */
   function erro(e) {
     const m = String((e && (e.message || e.error_description || e.error)) || e || ''), c = String((e && (e.code || e.status)) || '');
@@ -92,12 +98,13 @@ const PERM = (() => {
     if (/row-level security|permission denied|not authorized|unauthorized/i.test(m)) return 'Você não tem permissão para esta ação. Se o administrador acabou de liberar o acesso, saia e entre de novo.';
     if (/Permiss[aã]o desconhecida/i.test(m) && /dash\.fornecedores/.test(m)) return 'O banco ainda não conhece a permissão “Somente a aba Saída · Fornecedores”: execute supabase/dashboard-fornecedores.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /seg\./.test(m)) return 'O banco ainda não conhece as permissões de Seguros: execute supabase/seguros.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\.(mes|acumulado)/.test(m)) return 'O banco ainda não conhece as abas Mês e Acumulado do Controle de Aportes: execute supabase/nd-abas.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle de Aportes: execute supabase/nd-aportes.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (c == '42501' || /Sem permiss/i.test(m)) return m || 'Sem permissão.'; /* mensagens da função definir_permissoes já vêm em português */
     return m || 'Falha inesperada.'
   }
   return {
-    GRUPOS, TODAS, DEP, SUB, EXC, MARCAR_TUDO, PADRAO, ROT, chips,
+    GRUPOS, TODAS, DEP, FILHAS, SUB, EXC, MARCAR_TUDO, PADRAO, ROT, chips,
     tem, algum, carregar, aplicar, fecha, padrao, efetivas, igual, erro, rotulo: k => (ROT[k] || {}).t || k,
     get legado() { return LEG }, get admin() { return ADM }, get lista() { return ordem(SET) }
   }

@@ -41,7 +41,7 @@ returns text[] language sql immutable set search_path = public as $$
   select array['fundo.ver','fundo.publicar','fat.ver','fat.anexar','fat.excluir','receber.ver','receber.lancar','receber.excluir',
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
-               'nd.ver','nd.lancar','nd.excluir','nd.importar']::text[];
+               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']::text[];
 $$;
 
 -- quem recebe uma ação recebe junto o "ver" do mesmo relatório; remove repetidos e ordena.
@@ -58,7 +58,7 @@ returns text[] language sql immutable set search_path = public as $$
     union select 'fluxo.ver'   where p_perm && array['fluxo.publicar']
     union select 'dash.ver'    where p_perm && array['dash.publicar']
     union select 'seg.ver'     where p_perm && array['seg.lancar','seg.excluir']
-    union select 'nd.ver'      where p_perm && array['nd.lancar','nd.excluir','nd.importar']
+    union select 'nd.ver'      where p_perm && array['nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']
   ) s
   where not (k = 'dash.fornecedores' and p_perm && array['dash.ver','dash.publicar']);
 $$;

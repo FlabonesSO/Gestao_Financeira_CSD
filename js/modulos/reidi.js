@@ -9,13 +9,21 @@
    Cartões do Resumo Executivo (pedido O): "Valor Original" (antes "Sem REIDI"), "Valor Após Negociação REIDI" (antes "Valor a pagar · N dias"), Economia REIDI real, Economia REIDI teórica e Compras a pagar — os 5 SEM legenda (kp(t, v, c, '')). A Análise Financeira ("Sem REIDI" / "Com REIDI" / "Ganho com o REIDI") não mudou.
    Resumo Executivo = SÓ O QUE FALTA PAGAR: o valor negociado de cada compra MENOS os pagamentos lançados em "Projeção REIDI" (os mesmos que aparecem em "REIDI Realizado"). Cartões, gráfico por quinzena, quadro por fornecedor
    e valor a transferir usam esse saldo (calc().R e calc().G[].r, em centavos); o valor sem REIDI e as economias ficam proporcionais à parte ainda não paga (RDB.restante) e, somados ao que o REIDI Realizado
-   mostra como pago, fecham a compra inteira ao centavo. Sem nenhum pagamento a tela é a mesma de antes. Termo para assinatura, Excel, alertas e "Publicar período" seguem a projeção COMPLETA
-   (calc().tot, .T, .liq, .G[].tf — valor negociado inteiro, sem descontar pagamentos); a janela do Termo avisa essa diferença quando já há pagamento lançado.
+   mostra como pago, fecham a compra inteira ao centavo. Sem nenhum pagamento a tela é a mesma de antes. Excel (modelo, que também sai só com o saldo a pagar), alertas e "Publicar período" seguem a projeção COMPLETA
+   (calc().tot, .T, .liq, .G[].tf — valor negociado inteiro, sem descontar pagamentos). O TERMO PARA ASSINATURA (PDF) sai, desde a V64, SÓ COM O QUE FALTA PAGAR — os mesmos números do Resumo Executivo (calc().R, .G[].r, x.rs): o que já foi pago não entra.
    A "⬇ Planilha (modelo)" (só administrador; pedido BV) PERGUNTA o documento e a data prevista (De/Até) e sai SÓ com as compras desse período (RDB.exportar com periodo: data de pagamento prevista de De até Até, as duas inclusive) e com o
    SALDO A PAGAR de cada compra (com apagar: RDB.saldoLista/RDB.restante, a mesma conta do Resumo), no arquivo "<documento>_Proj. REIDI_<dd-mm-aa> a <dd-mm-aa>.xlsx" (RDB.nomeExport); a Projeção REIDI usa a mesma janela (pedido BW).
    Gráficos interativos: clicar numa coluna de "A pagar por quinzena" (Resumo Executivo) ou de "Sem REIDI × Com REIDI" (Análise Financeira) abre a janela "A pagar aos fornecedores" daquela quinzena
    (por fornecedor: valor negociado, já pago e saldo = negociado − pagamentos registrados em Projeção REIDI, com as compras de cada um). Botões sob o gráfico fazem o mesmo (teclado e leitor de tela).
    Os responsáveis NÃO aparecem na tela: só no Termo para assinatura (PDF), gerado pelo admin.
+   TERMO PARA ASSINATURA (pedido CD): o PDF sai com o nome "<documento>_Proj. REIDI_<dd-mm-aa> a <dd-mm-aa>.pdf" (RDB.nomeExport com 'pdf'; ex.: 005-2026_Proj. REIDI_01-12-26 a 31-12-26.pdf) — o documento digitado e as datas do HORIZONTE do relatório
+   (De = data de referência, Até = De + horizonte − 1) — e a "BASE DETALHADA" ganhou a linha TOTAL (valor original, valor após negociação, economia real e teórica, em R$ com centavos). A janela mostra o nome do arquivo enquanto se digita.
+   V64 (pedido CE): (1) o Termo traz SÓ O QUE FALTA PAGAR (compra paga em parte entra só com o saldo; quitada fica de fora; quinzena toda paga some; valor a transferir = calc().R.T), igual ao Resumo Executivo e à Planilha (modelo);
+   (2) a Base detalhada ganhou bordas (grade cinza fina em todas as células, caixas pretas em "Economia REIDI real/teórica", linha preta grossa no TOTAL), como no PDF-modelo do usuário.
+   V65 (pedido CF): (1) no gráfico "COMPRAS PREVISTAS POR PERÍODO" do Termo (PDF) a legenda saiu e o MÊS (JANEIRO/2027; se não couber, JAN/27) ficou EMBAIXO de cada coluna, com o período (quinzena) e as datas logo abaixo — a letra encolhe até 5 pt se faltar espaço;
+   (2) fornecedor igual com caixas diferentes ("Alfa Cabos" × "ALFA CABOS") conta como UM só nos alertas, na janela "A pagar por fornecedor" e na janela por quinzena (função fk); os lançamentos novos já são gravados em MAIÚSCULAS (reidi_lanc.js / reidi_dados.js).
+   V66 (pedido CG): (1) o PDF do Termo: a faixa amarela "VALOR A TRANSFERIR PARA A BELOV OBRAS ATÉ dd/mm" traz uma SEGUNDA ou QUARTA-FEIRA a ~10 dias da data de referência (nunca além de 12; pode ser menos — prazoTransf/dtTermo), nunca depois do que o primeiro pagamento exige; o valor é o mesmo do Resumo;
+   (2) o bloco do topo da página 1 tem 3 linhas: Valor total das compras – próximos N dias · Economia tributária estimada (REIDI) (= a real) · Nº de processos/compras (a linha da economia teórica saiu; o quadro por quinzena não mudou); (3) corrigida a Páscoa (feriados móveis de 2027 em diante).
    Projeção de Compras (tabela, pedidos W e X): Nº · Fornecedor · Item · Previsão de pagamento · Valor original · Valor negociado · Economia real (R$ e %) · Economia teórica (R$ e %). Saíram Categoria, Nº pedido/processo/NF, Responsável e Data base atualização.
    DATAS (pedidos W e X): tudo o que o relatório mostra de data de uma compra vem de "Projeção REIDI" (B.c = RDB.L; não há outra fonte): a Data prevista de pagamento SALVA lá (x.dt) aparece igual na tabela da aba Projeção de Compras e na tabela compra a compra da Análise Financeira
    (pedido X: só a data, sob o título "Previsão de pagamento"; a linha "Pagamento em…" e o ⚠ saíram dessas tabelas), na janela "A pagar aos fornecedores", nos alertas, no Excel e no Termo; o dia de pagamento do calendário (x.pg, dia 15 / último dia do mês) é derivado dela e só agrupa as quinzenas.
@@ -61,7 +69,7 @@
   function pascoa(y) {
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((b + 8) / 25), h = Math.floor((b - g + 1) / 3),
       i = (19 * a + b - d - h + 15) % 30, k = Math.floor(c / 4), l = c % 4, m = (32 + 2 * e + 2 * k - i - l) % 7, n = Math.floor((a + 11 * i + 22 * m) / 451),
-      mo = Math.floor((i + l - 7 * n + 114) / 31), dy = ((i + l - 7 * n + 114) % 31) + 1; return `${y}-${pad(mo)}-${pad(dy)}`
+      mo = Math.floor((i + m - 7 * n + 114) / 31), dy = ((i + m - 7 * n + 114) % 31) + 1;   /* pedido CG: era (i + l …) — usava c%4 no lugar de m e errava a Páscoa de vários anos (ex.: 2027 e 2028), e com ela Carnaval, Sexta-feira Santa e Corpus Christi */ return `${y}-${pad(mo)}-${pad(dy)}`
   }
   const FC = {}, feriados = y => {
     if (FC[y]) return FC[y]; const e = pascoa(y), m = {};
@@ -70,6 +78,15 @@
   };
   const motivo = iso => { const w = dow(iso); return w == 0 || w == 6 ? DSL[w] : (feriados(+iso.slice(0, 4))[iso] || '') },
     antDU = iso => { let i = 0; while (motivo(iso) && i++ < 10) iso = addD(iso, -1); return iso };
+  /* pedido CG · PRAZO DA TRANSFERÊNCIA NO TERMO: a faixa amarela "VALOR A TRANSFERIR PARA A BELOV OBRAS ATÉ dd/mm" traz uma SEGUNDA ou QUARTA-FEIRA (dia útil, fora de feriado) a cerca de 10 dias da data de referência, nunca além de 12:
+     procura de +10 a +12 dias; se não houver, volta de +9 até +1 (então o prazo fica menor que 10). Nunca passa da data em que o primeiro pagamento que precisa de transferência exige o dinheiro (lim = pagamento − dias antes);
+     passando, vale a última segunda/quarta dentro da janela até lim (sem nenhuma, o próprio lim). Só o Termo usa isto: as datas por quinzena do Resumo, dos alertas e do Excel seguem a regra de antes. */
+  const prazoTransf = (ref, lim) => {
+    const ok = d => { const w = dow(d); return (w == 1 || w == 3) && !motivo(d) };
+    let r = [10, 11, 12, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(k => addD(ref, k)).find(ok) || antDU(addD(ref, 10));
+    if (lim && r > lim) { r = lim; for (let k = dias(ref, lim); k >= 0; k--) { const d = addD(ref, k); if (ok(d)) { r = d; break } } }
+    return r
+  };
 
   /* ---------- estado ---------- */
   const RESP0 = { el: 'Financeiro do Consórcio', cf: 'Gerente Administrativo Financeiro (GAF)', d: ['Diretor Belov', 'Diretor Carioca', 'Diretor CTC'] };
@@ -89,6 +106,7 @@
     par = (ba = baSel()) => ({ ref: (ba == baSel() && perOn() && P.de) || baRef(ba), hor: perOn() ? dias(P.de, P.ate) + 1 : (+B.hor || 30), ant: P.ant == null ? 3 : +P.ant, d1: P.d1 == null ? 15 : +P.d1, saldo: PERM.tem('reidi.parametros') && P.saldo != null ? +P.saldo : (baRef(ba) == B.ref ? (+B.saldo || 0) : 0) }),
     payDate = (dt, d1) => dt.slice(8) * 1 <= d1 ? dt.slice(0, 8) + pad(d1) : dt.slice(0, 8) + pad(eom(dt)),
     teto = v => Math.max(0, Math.ceil(v / PASSO - 1e-9) * PASSO);
+  const fk = t => String(t == null ? '' : t).trim().toUpperCase(); /* pedido CF: chave do fornecedor — o nome novo é gravado em MAIÚSCULAS, o antigo pode estar em minúsculas: os dois são o mesmo fornecedor nas tabelas "por fornecedor" */
   function calc(ba) {
     const BA = ba == null ? baSel() : ba, q = par(BA), fim = addD(q.ref, q.hor - 1);
     const L = B.c.map((x, k) => ({ x, k })).filter(({ x }) => BA == 'all' || x.ba == BA).map(({ x, k }) => { const pg = payDate(x.dt, q.d1), ec = x.vo - x.vn, I = RDB.ident(x.vo, x.vn), et = RDB.teor(x.vo, I.al); return { ...x, pc: I.al, pa: I.pa, k, pg, tr: addD(pg, -q.ant), ec, ecp: x.vo ? ec / x.vo : 0, et, etp: x.vo ? et / x.vo : 0, in: !perOn() || (x.dt >= q.ref && x.dt <= fim), rs: RDB.restante({ ...x, pc: I.al }) } }),
@@ -118,7 +136,7 @@
     Object.values(dup).filter(a => a.length > 1).forEach(a => A.push(['info', `Possível duplicidade: <b>${esc(a[0].f)}</b> · ${esc(a[0].i)} · ${f(a[0].vo)} aparece ${a.length}× (${a.map(x => dm(x.dt)).join(', ')}). Confirme se são parcelas distintas.`]));
     if (tot.et && tot.ec < tot.et * .98) A.push(['warn', `A economia real (${f(tot.ec)}) está <b>${p(1 - tot.ec / tot.et)}</b> abaixo da teórica (${f(tot.et)}).`]);
     else if (tot.et) A.push(['ok', `Economia real ${f(tot.ec)} = <b>${p(tot.ec / tot.et)}</b> da teórica (${f(tot.et)}).`]);
-    const top = {}; I.forEach(x => top[x.f] = (top[x.f] || 0) + x.vn); const mx = Object.entries(top).sort((a, b) => b[1] - a[1])[0];
+    const top = {}, nmF = {}; I.forEach(x => { const k = fk(x.f); nmF[k] = nmF[k] || x.f; top[k] = (top[k] || 0) + x.vn }); const mx = Object.entries(top).sort((a, b) => b[1] - a[1]).map(([k, v]) => [nmF[k], v])[0]; /* pedido CF: o mesmo fornecedor em maiúscula e em minúscula conta como um só (fk) */
     if (mx && tot.vn && mx[1] / tot.vn > .3) A.push(['info', `Concentração: <b>${esc(mx[0])}</b> representa <b>${p(mx[1] / tot.vn)}</b> do valor das compras.`]);
     if (C.out) A.push(['info', `${C.out} compra(s) (${f(C.outV)}) estão fora do horizonte (${br(q.ref)} a ${br(C.fim)}) e não entram nos totais.`]);
     return A
@@ -167,10 +185,11 @@
 
   /* quinzenas com algo A PAGAR (pelo menos uma compra com saldo > 0 — mesmo critério do contador r.nq): as únicas que entram no gráfico "A pagar por quinzena" e nos botões dele */
   const aPagar = G => G.filter(g => g.r.nq > 0);
+  const dtTermo = C => { const GP = aPagar(C.G), g1 = GP.find(g => g.r.tf > 0) || GP[0]; return prazoTransf(C.q.ref, g1 ? g1.tr : '') };   /* pedido CG: data "ATÉ" da faixa amarela do Termo */
   function resumo() {
     const C = calc(), { q, G } = C, GP = aPagar(G), R = C.R, pr = R.pago > 0, /* pr = há pagamento lançado nas compras do período: o Resumo mostra SÓ O QUE FALTA PAGAR (negociado − já pago) */
       kp = (t, v, c, s) => CRT.kpi({ t, v, s, c, ic: ik(t)[0], tom: ik(t)[1], mx: 1.3, tmx: '.92' }),
-      fm = {}; C.I.forEach(x => { const o = fm[x.f] = fm[x.f] || { f: x.f, ec: 0, et: 0, t: 0, g: {} }; o.t += x.rs.vn; o.ec += x.rs.ec; o.et += x.rs.et; o.g[x.pg] = (o.g[x.pg] || 0) + x.rs.vn }); /* quadro por fornecedor: centavos do que falta pagar */
+      fm = {}; C.I.forEach(x => { const o = fm[fk(x.f)] = fm[fk(x.f)] || { f: x.f, ec: 0, et: 0, t: 0, g: {} }; o.t += x.rs.vn; o.ec += x.rs.ec; o.et += x.rs.et; o.g[x.pg] = (o.g[x.pg] || 0) + x.rs.vn }); /* quadro por fornecedor: centavos do que falta pagar */
     const FL = Object.values(fm).filter(o => o.t > 0).sort((a, b) => b.t - a.t || (a.f < b.f ? -1 : a.f > b.f ? 1 : 0)), th = (l, r) => `<th class="px-2 py-1.5 ${r ? 'text-right' : 'text-left'}">${l}</th>`, v2 = n => f(RDB.r2(n)),
       mini = FL.length ? `<div class="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">A pagar por fornecedor</div><div class="mt-1 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800" style="max-height:230px"><table class="w-full text-xs whitespace-nowrap"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${th('Fornecedor')}${G.map(g => th(g.q.replace(' quinzena', ' quinz.'), 1)).join('')}${th('Total', 1)}${th('Economia real', 1)}${th('Economia teórica', 1)}</tr></thead>
         <tbody>${FL.map(o => `<tr class="border-t border-slate-200 dark:border-slate-800"><td class="px-2 py-1 max-w-[220px] truncate" title="${esc(o.f)}">${esc(o.f)}</td>${G.map(g => `<td class="px-2 py-1 text-right">${o.g[g.pg] ? v2(o.g[g.pg]) : '—'}</td>`).join('')}<td class="px-2 py-1 text-right font-semibold">${v2(o.t)}</td><td class="px-2 py-1 text-right ${RDB.cor(RDB.r2(o.ec), RDB.r2(o.et))}" title="${esc(RDB.dica(RDB.r2(o.ec), RDB.r2(o.et)))}">${v2(o.ec)}</td><td class="px-2 py-1 text-right">${v2(o.et)}</td></tr>`).join('')}</tbody>
@@ -420,7 +439,7 @@
   const apItens = () => { const C = calc(), D = AP.src == 'fin' ? fdados(C).GP.find(g => g.k == AP.key) : C.G.find(g => g.pg == AP.key); return D ? D.it.filter(x => x.rs.vn > 0) : [] };
   /* agrupa por fornecedor (o nome como foi lançado, igual ao quadro de fornecedores do Resumo); tudo em centavos. Maior saldo a pagar primeiro. */
   function apAgrega(it) {
-    const m = new Map(); it.forEach(x => { let o = m.get(x.f); if (!o) { o = { f: x.f, n: 0, vn: 0, pago: 0, sd: 0, it: [] }; m.set(x.f, o) } o.n++; o.vn += cc(x.vn); o.pago += cc(x.pago); o.sd += cc(x.sd); o.it.push(x) });
+    const m = new Map(); it.forEach(x => { let o = m.get(fk(x.f)); if (!o) { o = { f: x.f, n: 0, vn: 0, pago: 0, sd: 0, it: [] }; m.set(fk(x.f), o) } o.n++; o.vn += cc(x.vn); o.pago += cc(x.pago); o.sd += cc(x.sd); o.it.push(x) });
     const L = [...m.values()].sort((a, b) => b.sd - a.sd || b.vn - a.vn || (a.f < b.f ? -1 : a.f > b.f ? 1 : 0)); L.forEach(o => o.it.sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : a.k - b.k));
     return { L, n: it.length, vn: SM(L, o => o.vn), pago: SM(L, o => o.pago), sd: SM(L, o => o.sd) }
   }
@@ -532,12 +551,14 @@
 
   /* ---------- Termo para assinatura (PDF) — aqui, e só aqui, aparecem os responsáveis ---------- */
   function termo() {
-    if (ROLE != 'admin' || !B) return; const R = B.resp || RESP0, d = R.d || RESP0.d, I = (id, l, v, t) => `<label class="block text-sm mb-1">${l}</label><input id="${id}" type="${t || 'text'}" class="inp w-full mb-3" value="${esc(v)}">`,
-      C0 = calc(), /* o Termo é o documento do período INTEIRO (calc().tot / .T); com pagamentos lançados o Resumo mostra só o que falta pagar — o aviso evita confundir os dois valores */
-      aviso = C0.R.pago > 0 ? `<p id="rt-completo" class="text-xs rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 mb-4">⚠ O termo usa a projeção <b>completa</b> do período (compras de ${f(C0.tot.vn)} · transferência de ${f(C0.T)}). O Resumo Executivo mostra só o que falta pagar (${f(C0.R.vn)} · transferência de ${f(C0.R.T)}), já descontados os ${f(C0.R.pago)} pagos.</p>` : '';
-    mo(`<h2 class="text-lg font-bold mb-1">Termo para assinatura · REIDI</h2><p class="text-sm text-slate-500 mb-4">Resumo Executivo + Projeção de Compras</p>${aviso}${I('rt-n', 'Documento nº', B.doc || '')}
+    if (ROLE != 'admin' || !B) return; const R = B.resp || RESP0, d = R.d || RESP0.d, I = (id, l, v, t, ex) => `<label class="block text-sm mb-1">${l}</label><input id="${id}" type="${t || 'text'}" class="inp w-full mb-3" value="${esc(v)}" ${ex || ''}>`,
+      C0 = calc(), R0 = C0.R, nada = R0.nq == 0, /* o Termo traz SÓ O QUE FALTA PAGAR (os mesmos números do Resumo Executivo); nada a pagar = nada a assinar */
+      aviso = nada ? `<p id="rt-nada" class="text-xs rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-3 py-2 mb-4">${R0.n ? '✔ Tudo pago neste período' : 'Nenhuma compra neste período'}: não há nada a pagar nem a transferir, então não há Termo para assinar. Ajuste o período (De/Até) na tela do relatório.</p>`
+        : `<p id="rt-apagar" class="text-xs rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 px-3 py-2 mb-4">O Termo traz só o que falta pagar: compras de <b>${f(R0.vn)}</b> (${R0.nq} ${R0.nq == 1 ? 'compra' : 'compras'}) · transferência de <b>${f(R0.T)}</b> até <b>${dmw(dtTermo(C0))}</b>${R0.pago > 0 ? ` — o que já foi pago (${f(R0.pago)}) fica de fora.` : '.'}</p>`;
+    mo(`<h2 class="text-lg font-bold mb-1">Termo para assinatura · REIDI</h2><p class="text-sm text-slate-500 mb-4">Resumo Executivo + Projeção de Compras</p>${aviso}${I('rt-n', 'Documento nº', B.doc || '', 'text', 'maxlength="60" placeholder="005/2026" oninput="reidi.termoN()"')}
+    <p id="rt-arq" class="text-xs text-slate-500 -mt-2 mb-4 break-all">${esc('Arquivo: ' + nomePdf(B.doc || ''))}</p>
     <p class="text-xs font-semibold uppercase text-slate-500 mb-2">Responsáveis (aparecem só no PDF)</p>${I('rt-e', 'Elaboração', R.el || RESP0.el)}${I('rt-c', 'Conferência', R.cf || RESP0.cf)}${I('rt-1', 'Atesto da Diretoria (1)', d[0] || '')}${I('rt-2', 'Atesto da Diretoria (2)', d[1] || '')}${I('rt-3', 'Atesto da Diretoria (3)', d[2] || '')}
-    <div class="flex justify-end gap-2"><button class="btn2" onclick="closeMd()">Cancelar</button><button class="btn" onclick="reidi.termoOk()">Gerar PDF</button></div>`)
+    <div class="flex justify-end gap-2"><button class="btn2" onclick="closeMd()">Cancelar</button>${nada ? '' : '<button class="btn" onclick="reidi.termoOk()">Gerar PDF</button>'}</div>`)
   }
   /* grava os parâmetros compartilhados (quem tem "Alterar os parâmetros"); troca só o que veio em 'o' e mantém o que está publicado AGORA no banco: relê antes de gravar,
      para não desfazer o que outra pessoa publicou nos últimos segundos (a tela só confere a cada 30 s). Publicar um item não apaga o rascunho do outro:
@@ -563,12 +584,17 @@
       }
     } finally { PUBP = false; tela() }
   }
+  /* nome do PDF do Termo: <documento>_Proj. REIDI_<dd-mm-aa> a <dd-mm-aa>.pdf — o horizonte do relatório (De = data de referência; Até = De + horizonte − 1), a mesma conta do Resumo e do Excel */
+  const nomePdf = doc => { const q = par(); return RDB.nomeExport(doc, q.ref, addD(q.ref, q.hor - 1), 'pdf') };
+  function termoN() { const a = document.getElementById('rt-n'), e = document.getElementById('rt-arq'); if (a && e) e.textContent = 'Arquivo: ' + nomePdf(a.value.trim()) }
   function termoOk() {
+    if (!B || calc().R.nq == 0) return; /* nada a pagar: não há Termo (a janela nem mostra o botão) */
     const g = id => document.getElementById(id).value.trim(), o = { doc: g('rt-n'), resp: { el: g('rt-e'), cf: g('rt-c'), d: [g('rt-1'), g('rt-2'), g('rt-3')].filter(Boolean) } };
     closeMd(); pdf(o); cfgSalva({ doc: o.doc, resp: o.resp })
   }
   function pdf(o) {
-    const C = calc(), { q, tot, G, T } = C, d = new jspdf.jsPDF('l', 'pt', 'a4'), X = 40, asc = s => String(s).replace(/[–—]/g, '-'), m0 = n => 'R$ ' + Math.round(+n || 0).toLocaleString('pt-BR'), pt = v => ((Math.round((+v || 0) * 10000 + 1e-6)) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
+    /* SÓ O QUE FALTA PAGAR (pedido CE): os mesmos números do Resumo Executivo — RP = calc().R (totais em R$), GP = quinzenas com algo a pagar (g.r = o saldo de cada uma), linhas = compras com saldo (x.rs, em centavos) */
+    const C = calc(), { q, G } = C, RP = C.R, GP = aPagar(G), T = RP.T, d = new jspdf.jsPDF('l', 'pt', 'a4'), X = 40, asc = s => String(s).replace(/[–—]/g, '-'), m0 = n => 'R$ ' + Math.round(+n || 0).toLocaleString('pt-BR'), m2 = n => 'R$ ' + (+n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), pt = v => ((Math.round((+v || 0) * 10000 + 1e-6)) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
       NV = [31, 78, 121], CL = [221, 235, 247], AM = [255, 255, 153], VM = [192, 0, 0], PAL = [[79, 129, 189], [192, 80, 77], [155, 187, 89], [128, 100, 162], [75, 172, 198], [247, 150, 70]];
     const TT = (t, x, y, sz, b, al, cor) => d.setFont('helvetica', b ? 'bold' : 'normal').setFontSize(sz).setTextColor(...(cor || [0, 0, 0])).text(asc(t), x, y, { align: al || 'left' }),
       logo = (w) => d.addImage(LOGO, 'PNG', X, 26, w, w / LR),
@@ -579,15 +605,14 @@
     TT('Documento nº: ', X + WL / 2 - 4, 117, 9, 1, 'right'); TT(o.doc || '', X + WL / 2 - 2, 117, 9, 0);
     TT('Data de referência:', X + 150, 146, 9, 1, 'right'); TT(br(q.ref), X + 160, 146, 9, 0, 'left', VM); TT('Horizonte:', X + 300, 146, 9, 1, 'right'); TT(q.hor + ' dias', X + 306, 146, 9, 0, 'left', VM);
     TT('Saldo em C/C Belov Obras (Santander)', X, 174, 9, 1); caixa(X + 230, 174, 80, m0(q.saldo));
-    TT('Valor total das compras – próximos ' + q.hor + ' dias', X, 200, 9, 1); caixa(X + 230, 200, 80, m0(tot.vn));
-    TT('Economia tributária estimada (REIDI) – real', X, 214, 9, 1); caixa(X + 230, 214, 80, m0(tot.ec));
-    TT('Economia tributária teórica (alíq. ref. × 90%)', X, 228, 9, 1); caixa(X + 230, 228, 80, m0(tot.et));
-    TT('Nº de processos/compras', X, 242, 9, 1); caixa(X + 230, 242, 80, String(tot.n));
-    TT('RESUMO POR QUINZENA', X, 272, 9.5, 1);
-    d.autoTable({ theme: 'plain', startY: 278, tableWidth: 450, margin: { left: X }, styles: { fontSize: 8.5, cellPadding: 2.2, textColor: 0, halign: 'center' }, headStyles: { fillColor: NV, textColor: 255, fontStyle: 'bold', cellPadding: 4 }, footStyles: { fontStyle: 'bold', lineColor: 0, lineWidth: { top: .8 } },
-      head: [['PERÍODO', 'Nº COMPRAS', 'VALOR DAS COMPRAS', 'ECONOMIA REIDI REAL', 'ECONOMIA REIDI TEÓRICA']], body: G.map(g => [asc(g.per), String(g.n), m0(g.vn), m0(g.ec), m0(g.et)]), foot: [['TOTAL', String(tot.n), m0(tot.vn), m0(tot.ec), m0(tot.et)]] });
+    TT('Valor total das compras – próximos ' + q.hor + ' dias', X, 200, 9, 1); caixa(X + 230, 200, 80, m0(RP.vn));
+    TT('Economia tributária estimada (REIDI)', X, 214, 9, 1); caixa(X + 230, 214, 80, m0(RP.ec));
+    TT('Nº de processos/compras', X, 228, 9, 1); caixa(X + 230, 228, 80, String(RP.nq));
+    TT('RESUMO POR QUINZENA', X, 258, 9.5, 1);
+    d.autoTable({ theme: 'plain', startY: 264, tableWidth: 450, margin: { left: X }, styles: { fontSize: 8.5, cellPadding: 2.2, textColor: 0, halign: 'center' }, headStyles: { fillColor: NV, textColor: 255, fontStyle: 'bold', cellPadding: 4 }, footStyles: { fontStyle: 'bold', lineColor: 0, lineWidth: { top: .8 } },
+      head: [['PERÍODO', 'Nº COMPRAS', 'VALOR DAS COMPRAS', 'ECONOMIA REIDI REAL', 'ECONOMIA REIDI TEÓRICA']], body: GP.map(g => [asc(g.per), String(g.r.nq), m0(g.r.vn), m0(g.r.ec), m0(g.r.et)]), foot: [['TOTAL', String(RP.nq), m0(RP.vn), m0(RP.ec), m0(RP.et)]] });
     let y = d.lastAutoTable.finalY + 16;
-    const g1 = G.find(g => g.tf > 0) || G[0], dtr = g1 ? g1.tr : '', ate = dtr ? br(dtr) : '';
+    const dtr = dtTermo(C), ate = dtr ? br(dtr) : '';   /* pedido CG: segunda/quarta a ~10 dias da data de referência (prazoTransf) */
     TT('Saldo em C/C Belov Obras (Santander)', X + 225, y, 8.5, 1, 'right'); caixa(X + 230, y, 115, m0(q.saldo)); y += 8;
     d.setFillColor(255, 255, 0).setDrawColor(0).setLineWidth(1.4).rect(X, y, 345, 17, 'FD'); TT('VALOR A TRANSFERIR PARA A BELOV OBRAS ATÉ ' + ate.slice(0, 5) + ' ==>', X + 3, y + 12, 8.5, 1); TT(m0(T), X + 342, y + 12, 9, 1, 'right', VM); y += 17;
     /* responsáveis */
@@ -598,22 +623,31 @@
     TT('CONFERÊNCIA', X + 235, yb + 27, 8.5, 1); TT(R.cf || '', X + 235, yb + 39, 8.5, 0); ass(X + 235, yb + 51, 110);
     TT('ATESTO DA DIRETORIA', X, yb + 70, 8.5, 1); D.forEach((n, i) => { const y0 = yb + 83 + i * 30; TT(n, X, y0, 8.5, 0); ass(X, y0 + 12, 110) });
     /* gráfico (desenhado direto no PDF) */
-    const cx = 520, cy = 82, cw = 282, ch = 225, px = cx + 38, pw = cw - 52, py = cy + 30, ph = ch - 74, mx = Math.max(1, ...G.map(g => g.vn)) * 1.2;
+    const cx = 520, cy = 82, cw = 282, ch = 225, px = cx + 38, pw = cw - 52, py = cy + 30, ph = ch - 74, mx = Math.max(1, ...GP.map(g => g.r.vn)) * 1.2;
     d.setDrawColor(150).setLineWidth(.6).roundedRect(cx, cy, cw, ch, 8, 8, 'S'); TT('COMPRAS PREVISTAS POR PERÍODO', cx + cw / 2, cy + 16, 7.5, 1, 'center');
     d.setDrawColor(200, 215, 235).setLineWidth(.5); for (let i = 0; i <= 4; i++) d.line(px, py + ph - ph * i / 4, px + pw, py + ph - ph * i / 4);
     d.setFont('helvetica', 'bold').setFontSize(7).setTextColor(0, 0, 0).text('VALOR (R$)', cx + 14, py + ph / 2 + 18, { angle: 90 });
-    G.forEach((g, i) => { const sl = pw / G.length, bw = Math.min(70, sl * .55), bx = px + sl * i + (sl - bw) / 2, bh = g.vn / mx * ph, c = PAL[i % PAL.length]; d.setFillColor(...c).rect(bx, py + ph - bh, bw, bh, 'F'); TT(m0(g.vn), bx + bw / 2, py + ph - bh - 5, 10, 1, 'center') });
-    let lx = 0; const lw = G.map(g => 12 + d.getTextWidth(asc(g.per)) + 12); const tl = lw.reduce((a, b) => a + b, 0); lx = cx + (cw - tl) / 2;
-    G.forEach((g, i) => { d.setFillColor(...PAL[i % PAL.length]).rect(lx, cy + ch - 24, 6, 6, 'F'); TT(g.per, lx + 9, cy + ch - 18, 7.5, 0); lx += lw[i] });
+    GP.forEach((g, i) => { const sl = pw / GP.length, bw = Math.min(70, sl * .55), bx = px + sl * i + (sl - bw) / 2, bh = g.r.vn / mx * ph, c = PAL[i % PAL.length]; d.setFillColor(...c).rect(bx, py + ph - bh, bw, bh, 'F'); TT(m0(g.r.vn), bx + bw / 2, py + ph - bh - 5, 10, 1, 'center') });
+    /* pedido CF: o MÊS, a quinzena e as datas ficam EMBAIXO de cada coluna (a legenda de baixo saiu: dizia a mesma coisa, longe da coluna). O nome do mês vai por extenso quando cabe no espaço da coluna; senão abreviado (DEZ/26). Cada linha encolhe até caber na coluna */
+    const MN = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'], sl = pw / Math.max(1, GP.length),
+      lm = t => { d.setFont('helvetica', 'bold').setFontSize(7.5); return d.getTextWidth(asc(t)) },
+      fit = (t, b, w) => { let s = 7.5; d.setFont('helvetica', b ? 'bold' : 'normal'); while (s > 5 && (d.setFontSize(s), d.getTextWidth(asc(t))) > w) s -= .25; return s };
+    GP.forEach((g, i) => {
+      const m = +g.pg.slice(5, 7) - 1, full = MN[m] + '/' + g.pg.slice(0, 4), ab = MN[m].slice(0, 3) + '/' + g.pg.slice(2, 4), mes = lm(full) <= sl - 6 ? full : ab, mx0 = px + sl * i + sl / 2, w = sl - 4;
+      [[mes, 1], [g.q.toUpperCase(), 0], [g.per, 0]].forEach(([t, b], k) => TT(t, mx0, py + ph + 11 + k * 9.5, fit(t, b, w), b, 'center'))
+    });
     /* ===== página 2: Base detalhada ===== */
     d.addPage('a4', 'l'); logo(70); TT('BASE DETALHADA – PROJEÇÃO DE COMPRAS REIDI', 421, 52, 10, 1, 'center');
-    const r = C.I.slice().sort((a, b) => a.k - b.k), VD = [226, 239, 218], LI = [228, 223, 236], bd = { lineColor: 0, lineWidth: .5 };
-    d.autoTable({ theme: 'plain', startY: 70, margin: { left: X, right: X, bottom: 36 }, tableWidth: 762, styles: { fontSize: 6.8, cellPadding: 2.4, textColor: 0, halign: 'center', valign: 'middle', overflow: 'linebreak' }, headStyles: { fillColor: NV, textColor: 255, fontStyle: 'bold', fontSize: 6.3 },
-      head: [[{ content: '', colSpan: 10, styles: { fillColor: false } }, { content: 'ECONOMIA REIDI REAL', colSpan: 2, styles: { fillColor: [255, 255, 255], textColor: 0, ...bd } }, { content: 'ECONOMIA REIDI TEÓRICA', colSpan: 2, styles: { fillColor: [255, 255, 255], textColor: 0, ...bd } }],
+    /* só as compras com saldo a pagar (a quitada fica de fora; a paga em parte entra com o saldo: x.rs, em centavos, a mesma regra da Planilha (RDB.saldoLista); a sem pagamento entra inteira) e numeradas 1, 2, 3… na ordem em que aparecem */
+    const r = C.I.filter(x => !(x.pago > 0) || x.rs.vn > 0 || x.rs.vo > 0).sort((a, b) => a.k - b.k), v = c => RDB.r2(c), VD = [226, 239, 218], LI = [228, 223, 236],
+      GR = [191, 191, 191], gr = { lineColor: GR, lineWidth: .5 }, cp = { lineColor: 0, lineWidth: .9 }, sb = { lineWidth: 0 }; /* BORDAS (pedido CE, como no PDF-modelo): grade cinza fina em todas as células; caixa preta nos grupos "Economia REIDI real/teórica"; linha preta grossa no TOTAL */
+    d.autoTable({ theme: 'plain', startY: 70, margin: { left: X, right: X, bottom: 36 }, tableWidth: 762, showFoot: 'lastPage', footStyles: { fontStyle: 'bold', fontSize: 6.4, cellPadding: { top: 2.4, bottom: 2.4, left: 1.5, right: 1.5 }, lineColor: 0, lineWidth: { top: 1.6 } }, /* TOTAL: letra e margem um pouco menores para caber R$ 99.999.999,99 sem quebrar linha */ styles: { fontSize: 6.8, cellPadding: 2.4, textColor: 0, halign: 'center', valign: 'middle', overflow: 'linebreak', ...gr }, headStyles: { fillColor: NV, textColor: 255, fontStyle: 'bold', fontSize: 6.3 },
+      head: [[{ content: '', colSpan: 10, styles: { fillColor: false, ...sb } }, { content: 'ECONOMIA REIDI REAL', colSpan: 2, styles: { fillColor: [255, 255, 255], textColor: 0, ...cp } }, { content: 'ECONOMIA REIDI TEÓRICA', colSpan: 2, styles: { fillColor: [255, 255, 255], textColor: 0, ...cp } }],
         ['Nº', 'FORNECEDOR', 'ITEM/DESCRIÇÃO', 'CATEGORIA', 'Nº PEDIDO / PROCESSO / NF', 'DATA PAGAMENTO PREVISTA', '% APLICADO\n(ALÍQ. REF.)', 'RESPONSÁVEL', 'VALOR ORIGINAL (R$)', 'VALOR APÓS NEGOCIAÇÃO REIDI (R$)', { content: 'R$\n(I-J)', styles: { fillColor: VD, textColor: 0 } }, { content: '%\n(K/I)', styles: { fillColor: VD, textColor: 0 } }, { content: 'R$\n(I*ref*0,9)', styles: { fillColor: LI, textColor: 0 } }, { content: '%\n(M/I)', styles: { fillColor: LI, textColor: 0 } }]],
-      body: r.map(x => [String(x.k + 1), x.f, x.i, x.cat, x.ped || '-', br(x.dt), (x.vo ? pt(x.pa) : '-') + '\n(' + pt(x.pc) + ')', x.rp, m0(x.vo), m0(x.vn), { content: m0(x.ec), styles: { fillColor: VD } }, { content: pt(x.ecp), styles: { fillColor: VD } }, { content: m0(x.et), styles: { fillColor: LI } }, { content: pt(x.etp), styles: { fillColor: LI } }]),
-      columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 78 }, 3: { cellWidth: 52 }, 4: { cellWidth: 48 }, 5: { cellWidth: 48 }, 6: { cellWidth: 46 }, 7: { cellWidth: 58 }, 8: { cellWidth: 50 }, 9: { cellWidth: 56 }, 10: { cellWidth: 42 }, 11: { cellWidth: 32 }, 12: { cellWidth: 42 }, 13: { cellWidth: 32 } } });
-    saveAs('reidi_termo_' + String(o.doc || 'documento').replace(/[^\w-]+/g, '-') + '.pdf', d.output('arraybuffer'))
+      body: r.map((x, n) => { const vo = v(x.rs.vo), ec = v(x.rs.ec), et = v(x.rs.et); return [String(n + 1), x.f, x.i, x.cat, x.ped || '-', br(x.dt), (x.vo ? pt(x.pa) : '-') + '\n(' + pt(x.pc) + ')', x.rp, m0(vo), m0(v(x.rs.vn)), { content: m0(ec), styles: { fillColor: VD } }, { content: pt(vo ? ec / vo : 0), styles: { fillColor: VD } }, { content: m0(et), styles: { fillColor: LI } }, { content: pt(vo ? et / vo : 0), styles: { fillColor: LI } }] }),
+      foot: [[{ content: '' }, { content: 'TOTAL' }, { content: '', colSpan: 6 }, m2(RP.vo), m2(RP.vn), { content: m2(RP.ec), colSpan: 2, styles: { fillColor: VD } }, { content: m2(RP.et), colSpan: 2, styles: { fillColor: LI } }]], /* TOTAL em R$ com centavos e sem percentuais, como no PDF-modelo */
+      columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 78 }, 3: { cellWidth: 52 }, 4: { cellWidth: 48 }, 5: { cellWidth: 48 }, 6: { cellWidth: 46 }, 7: { cellWidth: 58 }, 8: { cellWidth: 56 }, 9: { cellWidth: 58 }, 10: { cellWidth: 42 }, 11: { cellWidth: 32 }, 12: { cellWidth: 42 }, 13: { cellWidth: 32 } } });
+    saveAs(RDB.nomeExport(o.doc, q.ref, C.fim, 'pdf'), d.output('arraybuffer'))
   }
 
   /* ---------- ações da tela ---------- */
@@ -671,8 +705,8 @@
       closeMd(); delete P.de; delete P.ate; delete P.saldo; if (await cfgSalva({ doc: g('rp-n'), ref, hor, saldo: sd })) { MSG = '✔ Parâmetros salvos para todos os usuários.'; ERR = false; tela() }
     },
     fl(k, v) { if (k == 'cat') FCt = v; else if (k == 'rp') FRp = v; else if (k == 'pg') FP = v; else if (k == 'q') FQ = v; else if (k == 'hz') HZ = !!v; if (k == 'q') tbl(); else tela() },
-    s(k) { if (SK == k) SD = -SD; else { SK = k; SD = 1 } tbl() }, xl, xr: xlReal, termo, termoOk, ap: apAbre, apF, apX, apGo, apFecha,
-    calc: () => B ? calc() : null, montar, alertas: () => B ? alertas(calc()) : [], _set: b => { B = b }
+    s(k) { if (SK == k) SD = -SD; else { SK = k; SD = 1 } tbl() }, xl, xr: xlReal, termo, termoN, termoOk, ap: apAbre, apF, apX, apGo, apFecha,
+    calc: () => B ? calc() : null, prazoTransf, pascoa, dtTermo: () => B ? dtTermo(calc()) : '', montar, alertas: () => B ? alertas(calc()) : [], _set: b => { B = b }
   };
   render();
   /* abre sozinho quando a tela do REIDI fica visível (mesmo que o menu do site seja uma versão antiga e não chame reidi.show) */

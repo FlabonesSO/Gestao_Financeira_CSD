@@ -11,7 +11,7 @@
 --   • Não altera nenhuma tabela, dado ou regra dos módulos existentes (só acrescenta as permissões nd.* ao catálogo).
 --
 -- PERMISSÕES (chave → o que libera; o administrador tem todas; o módulo nasce visível só ao administrador)
---   nd.ver       Controle de Aportes: ver as abas Mês e Acumulado (NDs, pagamentos e aportes)     nd.lancar   lançar/editar NDs e pagamentos e anexar o PDF da ND
+--   nd.ver       Controle de Aportes: abrir o relatório e o PDF das NDs (as abas vêm de nd.mes e nd.acumulado: ver nd-abas.sql)     nd.lancar   lançar/editar NDs e pagamentos e anexar o PDF da ND
 --   nd.excluir   excluir NDs, pagamentos e PDFs                                                    nd.importar importar a planilha-mestre
 --   Aportes (chamado, depósito, compensação), Parâmetros (Consorciadas e participações), representantes, simulador e exportações: só o administrador.
 -- =====================================================================
@@ -39,7 +39,7 @@ returns text[] language sql immutable set search_path = public as $$
   select array['fundo.ver','fundo.publicar','fat.ver','fat.anexar','fat.excluir','receber.ver','receber.lancar','receber.excluir',
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
-               'nd.ver','nd.lancar','nd.excluir','nd.importar']::text[];       -- nd.* = Controle de Aportes
+               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']::text[];       -- nd.* = Controle de Aportes
 $$;
 create or replace function public.perm_fechamento(p_perm text[])
 returns text[] language sql immutable set search_path = public as $$
@@ -53,7 +53,7 @@ returns text[] language sql immutable set search_path = public as $$
     union select 'fluxo.ver'   where p_perm && array['fluxo.publicar']
     union select 'dash.ver'    where p_perm && array['dash.publicar']
     union select 'seg.ver'     where p_perm && array['seg.lancar','seg.excluir']
-    union select 'nd.ver'      where p_perm && array['nd.lancar','nd.excluir','nd.importar']
+    union select 'nd.ver'      where p_perm && array['nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']
   ) s
   where not (k = 'dash.fornecedores' and p_perm && array['dash.ver','dash.publicar']);
 $$;

@@ -60,7 +60,7 @@ test('BS · sem a coluna tipo no banco (SQL não rodado): a retenção é recusa
   assert.equal(rdb.valida({ d: '2026-11-01', v: 1, t: 'pagamento' }, 'a'), '');
   assert.deepEqual(Object.keys(rdb.campos({ d: '2026-11-01', v: 1, t: 'pagamento', obs: '' })), ['data_pagamento', 'valor', 'obs'], 'sem tipo no corpo da gravação');
   rdb.TPok = true;
-  assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'retencao', obs: ' ok ' }).tipo, 'retencao'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, obs: '' }).tipo, 'pagamento'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'retencao', obs: ' ok ' }).obs, 'ok')
+  assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'retencao', obs: ' ok ' }).tipo, 'retencao'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, obs: '' }).tipo, 'pagamento'); assert.equal(rdb.campos({ d: '2026-11-01', v: 1, t: 'retencao', obs: ' ok ' }).obs, 'OK') /* V65 (pedido CF): observação em MAIÚSCULAS */
 });
 test('BS · mensagens do banco: coluna tipo ausente → aviso do reidi-retencao.sql; tabela ausente continua com o aviso do reidi-pagamentos.sql', () => {
   const { rdb } = load();
