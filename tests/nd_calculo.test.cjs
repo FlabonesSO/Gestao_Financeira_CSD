@@ -1,5 +1,5 @@
 'use strict';
-/* Controle de Aportes · js/core/nd_calculo.js contra um cálculo INDEPENDENTE (Python/Decimal, tests/fixtures/nd_oraculo.json, gerado por h/gera_fixture.py):
+/* Controle N.D. e Aportes · js/core/nd_calculo.js contra um cálculo INDEPENDENTE (Python/Decimal, tests/fixtures/nd_oraculo.json, gerado por h/gera_fixture.py):
    Mês (3 blocos), Acumulado, rateio do aporte, dias úteis, status e o simulador. Tudo em centavos inteiros. Dados 100% fictícios (inclui a ND de SETEMBRO paga em DEZEMBRO). */
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 const NDC = require(path.join(__dirname, '..', 'js/core/nd_calculo.js')), FX = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/nd_oraculo.json'), 'utf8'));

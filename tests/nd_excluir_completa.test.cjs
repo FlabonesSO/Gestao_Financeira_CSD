@@ -1,5 +1,5 @@
 'use strict';
-/* Controle de Aportes · NDD.excluirNDcompleta (js/core/nd_dados.js): excluir a ND JUNTO com os pagamentos lançados nela.
+/* Controle N.D. e Aportes · NDD.excluirNDcompleta (js/core/nd_dados.js): excluir a ND JUNTO com os pagamentos lançados nela.
    O banco de mentira reproduz a regra de verdade: a ND com pagamento NÃO sai (chave estrangeira "restrict"), então os pagamentos têm de sair primeiro.
    Dados 100% fictícios. */
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');

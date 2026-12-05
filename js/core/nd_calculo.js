@@ -1,4 +1,4 @@
-/* Controle de Aportes · CÁLCULOS (sem tela e sem banco) — usado por js/modulos/nd_aportes.js e testado em tests/nd_calculo.test.cjs contra um cálculo independente (Python).
+/* Controle N.D. e Aportes · CÁLCULOS (sem tela e sem banco) — usado por js/modulos/nd_aportes.js e testado em tests/nd_calculo.test.cjs contra um cálculo independente (Python).
    TODO valor aqui é em CENTAVOS INTEIROS (nunca em decimal): somar, dividir e arredondar em centavos não deixa resíduo (zero é zero). Datas são texto AAAA-MM-DD.
    Os DOIS CRITÉRIOS DE DATA NUNCA SE MISTURAM:
      • COMPETÊNCIA = o mês da despesa da ND (nd.comp, sempre o dia 1). Define "NDs emitidas" e "NDs da competência".

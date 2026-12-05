@@ -1,4 +1,4 @@
-/* Doc Assinados: a 4ª categoria "Controle de Aportes" (js/core/docs_assinados_dados.js · DOCA).
+/* Doc Assinados: a 4ª categoria "Controle N.D. e Aportes" (js/core/docs_assinados_dados.js · DOCA).
    Categorias na ordem das abas, validação antes de enviar, mensagem do banco em português, anexo gravado com a categoria certa e contagem por aba.
    O Supabase e o RDOC (regras de arquivo do REIDI) são simulados em memória. Dados 100% fictícios. */
 const { test } = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
@@ -19,22 +19,22 @@ function carga() {
 test('as quatro categorias, na ordem das abas, com a nova no fim', () => {
   const { DOCA } = carga();
   assert.deepEqual([...DOCA.CATS.map(c => c.id)], ['reidi', 'fundo_reserva', 'fluxo_caixa', 'controle_aportes']);
-  assert.deepEqual([...DOCA.CATS.map(c => c.nome)], ['REIDI', 'Fundo de Reserva', 'Fluxo de Caixa', 'Controle de Aportes']);
-  assert.equal(DOCA.rotCat('controle_aportes'), 'Controle de Aportes'); assert.equal(DOCA.rotCat('xyz'), '');
+  assert.deepEqual([...DOCA.CATS.map(c => c.nome)], ['REIDI', 'Fundo de Reserva', 'Programação Financeira Quadrimestral', 'Controle N.D. e Aportes']);
+  assert.equal(DOCA.rotCat('controle_aportes'), 'Controle N.D. e Aportes'); assert.equal(DOCA.rotCat('xyz'), '');
 });
 
-test('validar: aceita Controle de Aportes e recusa categoria desconhecida citando as quatro', () => {
+test('validar: aceita Controle N.D. e Aportes e recusa categoria desconhecida citando as quatro', () => {
   const { DOCA } = carga(), f = { name: 'guia.pdf', size: 10 };
   assert.equal(DOCA.validar(f, 'controle_aportes', 'Guia AP-001 · Belov'), '');
-  const e = DOCA.validar(f, 'xyz', ''); assert.match(e, /REIDI, Fundo de Reserva, Fluxo de Caixa ou Controle de Aportes/); assert.equal(DOCA.validar(f, '', ''), e);
+  const e = DOCA.validar(f, 'xyz', ''); assert.match(e, /REIDI, Fundo de Reserva, Programação Financeira Quadrimestral ou Controle N.D. e Aportes/); assert.equal(DOCA.validar(f, '', ''), e);
 });
 
 test('a regra do banco (check de categoria) vira texto em português com as quatro categorias', () => {
   const { DOCA } = carga();
-  assert.match(DOCA.msg({ message: 'new row for relation "docs_assinados" violates check constraint "docs_assinados_categoria_check"' }), /Controle de Aportes/);
+  assert.match(DOCA.msg({ message: 'new row for relation "docs_assinados" violates check constraint "docs_assinados_categoria_check"' }), /Controle N.D. e Aportes/);
 });
 
-test('anexar em Controle de Aportes grava categoria "controle_aportes"; a contagem por aba inclui a nova', async () => {
+test('anexar em Controle N.D. e Aportes grava categoria "controle_aportes"; a contagem por aba inclui a nova', async () => {
   const { DOCA, log } = carga();
   const d = await DOCA.anexar({ name: 'guia-ap-001.pdf', size: 1234 }, 'controle_aportes', '  Guia AP-001  ');
   assert.equal(log.ins.length, 1); assert.equal(log.ins[0].categoria, 'controle_aportes'); assert.equal(log.ins[0].referencia, 'Guia AP-001', 'referência sem espaços nas pontas');

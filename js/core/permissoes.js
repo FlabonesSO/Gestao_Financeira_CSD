@@ -7,7 +7,7 @@
    Carregado logo depois de app.js; usado por main.js, usuarios.js e por todos os módulos. */
 const PERM = (() => {
   'use strict';
-  /* catálogo, na ordem do menu (Dashboard, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle de Aportes) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
+  /* catálogo, na ordem do menu (Dashboard, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle N.D. e Aportes) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
      Exceção: "dash.fornecedores" NÃO depende do "ver": é uma alternativa MAIS RESTRITA a ele (só a aba Saída · Fornecedores). Quem tem o "ver" já enxerga essa aba (ver SUB abaixo) */
   const GRUPOS = [
     { g: 'dash', t: 'Dashboard Financeiro', s: 'Dashboard', ic: '📈', p: [
@@ -37,8 +37,8 @@ const PERM = (() => {
       { k: 'seg.ver', t: 'Visualizar o relatório', d: 'Ver as empresas, os tipos de seguro e os pagamentos; visualizar e baixar os comprovantes; exportar Excel' },
       { k: 'seg.lancar', t: 'Cadastrar e registrar', d: 'Cadastrar e editar empresas e tipos de seguro; registrar e editar pagamentos e anexar o comprovante' },
       { k: 'seg.excluir', t: 'Excluir', d: 'Excluir empresas (sem pagamentos) e pagamentos, com os comprovantes, e tipos de seguro da lista' }] },
-    { g: 'nd', t: 'Controle de Aportes', s: 'Aportes', ic: '🤝', p: [
-      { k: 'nd.ver', t: 'Visualizar o relatório', d: 'Abrir o Controle de Aportes e o PDF das NDs; as abas que a pessoa enxerga são as marcadas abaixo. Aportes, Parâmetros, simulador e exportações são só do administrador' },
+    { g: 'nd', t: 'Controle N.D. e Aportes', s: 'Aportes', ic: '🤝', p: [
+      { k: 'nd.ver', t: 'Visualizar o relatório', d: 'Abrir o Controle N.D. e Aportes e o PDF das NDs; as abas que a pessoa enxerga são as marcadas abaixo. Aportes, Parâmetros, simulador e exportações são só do administrador' },
       { k: 'nd.mes', t: 'Aba Mês', d: 'Ver a aba Mês: pagamentos do mês no caixa, NDs da competência e aportes do mês', s: 'Aportes · Mês' },
       { k: 'nd.acumulado', t: 'Aba Acumulado', d: 'Ver a aba Acumulado: período, posição por Consorciada, evolução mês a mês, NDs em aberto e aportes', s: 'Aportes · Acumulado' },
       { k: 'nd.lancar', t: 'Lançar NDs e pagamentos', d: 'Lançar e editar NDs e pagamentos e anexar o PDF da ND' },
@@ -48,7 +48,7 @@ const PERM = (() => {
   const TODAS = GRUPOS.flatMap(g => g.p.map(x => x.k)),
     /* quem recebe uma ação recebe junto o "ver" do mesmo relatório (igual a public.perm_fechamento) */
     DEP = { 'fundo.publicar': 'fundo.ver', 'fat.anexar': 'fat.ver', 'fat.excluir': 'fat.ver', 'receber.lancar': 'receber.ver', 'receber.excluir': 'receber.ver', 'reidi.parametros': 'reidi.ver', 'fluxo.publicar': 'fluxo.ver', 'dash.publicar': 'dash.ver', 'seg.lancar': 'seg.ver', 'seg.excluir': 'seg.ver', 'nd.mes': 'nd.ver', 'nd.acumulado': 'nd.ver', 'nd.lancar': 'nd.ver', 'nd.excluir': 'nd.ver', 'nd.importar': 'nd.ver' },
-    /* pedido CF: o "ver" do Controle de Aportes tem as ABAS que o administrador marca para cada usuário (Mês e/ou Acumulado). Ter o "ver" exige ao menos UMA aba: na tela de Usuários, marcar o "ver" marca as duas e desmarcar a última aba desmarca o "ver".
+    /* pedido CF: o "ver" do Controle N.D. e Aportes tem as ABAS que o administrador marca para cada usuário (Mês e/ou Acumulado). Ter o "ver" exige ao menos UMA aba: na tela de Usuários, marcar o "ver" marca as duas e desmarcar a última aba desmarca o "ver".
        Registro antigo, só com o "ver" (o relatório sempre mostrou as duas abas), vale como as DUAS abas — igual ao supabase/nd-abas.sql, que grava isso no banco; assim ninguém perde acesso entre subir o site e rodar o SQL */
     FILHAS = { 'nd.ver': ['nd.mes', 'nd.acumulado'] },
     /* permissões iniciais de cada perfil = o acesso que cada perfil sempre teve (igual a public.perm_padrao) */
@@ -98,8 +98,8 @@ const PERM = (() => {
     if (/row-level security|permission denied|not authorized|unauthorized/i.test(m)) return 'Você não tem permissão para esta ação. Se o administrador acabou de liberar o acesso, saia e entre de novo.';
     if (/Permiss[aã]o desconhecida/i.test(m) && /dash\.fornecedores/.test(m)) return 'O banco ainda não conhece a permissão “Somente a aba Saída · Fornecedores”: execute supabase/dashboard-fornecedores.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /seg\./.test(m)) return 'O banco ainda não conhece as permissões de Seguros: execute supabase/seguros.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
-    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\.(mes|acumulado)/.test(m)) return 'O banco ainda não conhece as abas Mês e Acumulado do Controle de Aportes: execute supabase/nd-abas.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
-    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle de Aportes: execute supabase/nd-aportes.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\.(mes|acumulado)/.test(m)) return 'O banco ainda não conhece as abas Mês e Acumulado do Controle N.D. e Aportes: execute supabase/nd-abas.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle N.D. e Aportes: execute supabase/nd-aportes.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (c == '42501' || /Sem permiss/i.test(m)) return m || 'Sem permissão.'; /* mensagens da função definir_permissoes já vêm em português */
     return m || 'Falha inesperada.'
   }

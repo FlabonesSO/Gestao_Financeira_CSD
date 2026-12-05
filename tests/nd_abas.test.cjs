@@ -1,5 +1,5 @@
-/* Pedido CF (V65) · Controle de Aportes: o administrador marca, por usuário, qual aba a pessoa vê — Mês (nd.mes) e/ou Acumulado (nd.acumulado).
-   Confere: catálogo/dependências/normalização (js/core/permissoes.js), as caixas de marcação em Usuários (uPk), e a tela do Controle de Aportes (só mostra as abas liberadas). Dados fictícios.
+/* Pedido CF (V65) · Controle N.D. e Aportes: o administrador marca, por usuário, qual aba a pessoa vê — Mês (nd.mes) e/ou Acumulado (nd.acumulado).
+   Confere: catálogo/dependências/normalização (js/core/permissoes.js), as caixas de marcação em Usuários (uPk), e a tela do Controle N.D. e Aportes (só mostra as abas liberadas). Dados fictícios.
    As abas controlam o que a TELA mostra; o bloqueio dos dados continua sendo o nd.ver no banco (RLS), conferido em t_sql_cf.py. */
 const { test } = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
 const root = path.join(__dirname, '..'), ler = f => fs.readFileSync(path.join(root, f), 'utf8');
@@ -10,14 +10,14 @@ function permissoes() {
 }
 const arr = a => Array.from(a);
 
-test('CF · catálogo: o Controle de Aportes tem "ver" e as duas abas (nessa ordem), e as abas dependem do "ver"', () => {
+test('CF · catálogo: o Controle N.D. e Aportes tem "ver" e as duas abas (nessa ordem), e as abas dependem do "ver"', () => {
   const P = permissoes(), nd = P.GRUPOS.find(g => g.g == 'nd');
   assert.deepEqual(arr(nd.p.map(x => x.k)), ['nd.ver', 'nd.mes', 'nd.acumulado', 'nd.lancar', 'nd.excluir', 'nd.importar']);
   assert.equal(nd.p.find(x => x.k == 'nd.mes').t, 'Aba Mês'); assert.equal(nd.p.find(x => x.k == 'nd.acumulado').t, 'Aba Acumulado');
   assert.equal(P.DEP['nd.mes'], 'nd.ver'); assert.equal(P.DEP['nd.acumulado'], 'nd.ver'); assert.equal(P.DEP['nd.lancar'], 'nd.ver');
   assert.deepEqual(arr(P.FILHAS['nd.ver']), ['nd.mes', 'nd.acumulado']);
   assert.equal(P.TODAS.length, 25, '23 de antes + 2 novas (igual ao catálogo do banco)'); assert.equal(P.MARCAR_TUDO.length, 24, 'marcar tudo = sem a alternativa restrita do Dashboard');
-  assert.ok(P.PADRAO.admin.includes('nd.mes') && P.PADRAO.admin.includes('nd.acumulado')); assert.ok(!P.PADRAO.viewer.some(k => k.startsWith('nd.')), 'os perfis comuns não ganham Controle de Aportes');
+  assert.ok(P.PADRAO.admin.includes('nd.mes') && P.PADRAO.admin.includes('nd.acumulado')); assert.ok(!P.PADRAO.viewer.some(k => k.startsWith('nd.')), 'os perfis comuns não ganham Controle N.D. e Aportes');
 });
 
 test('CF · só o Mês, só o Acumulado ou as duas: é o que o administrador marcou (sem somar a outra)', () => {
@@ -32,7 +32,7 @@ test('CF · quem já tinha só o "ver" (antes das abas) segue com as DUAS abas �
   const P = permissoes();
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['nd.ver'] })), ['nd.ver', 'nd.mes', 'nd.acumulado']);
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['nd.ver', 'nd.lancar', 'fat.ver'] })), ['fat.ver', 'nd.ver', 'nd.mes', 'nd.acumulado', 'nd.lancar']);
-  assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['dash.ver'] })), ['dash.ver'], 'quem não via o Controle de Aportes continua sem');
+  assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['dash.ver'] })), ['dash.ver'], 'quem não via o Controle N.D. e Aportes continua sem');
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: null })), arr(P.padrao('viewer')), 'lista nula = padrão do perfil');
   assert.deepEqual(arr(P.fecha(['nd.mes'])), ['nd.ver', 'nd.mes']); assert.deepEqual(arr(P.fecha(['nd.ver'])), ['nd.ver', 'nd.mes', 'nd.acumulado']); assert.deepEqual(arr(P.fecha(['nd.lancar'])), ['nd.ver', 'nd.mes', 'nd.acumulado', 'nd.lancar']);
 });
@@ -50,7 +50,7 @@ test('CF · rótulo na lista de usuários: "Aportes" com as duas abas; "Aportes 
   const P = permissoes(), rot = l => arr(P.chips(P.efetivas({ papel: 'viewer', permissoes: l }))).map(c => c.s);
   assert.deepEqual(rot(['nd.ver', 'nd.mes', 'nd.acumulado']), ['Aportes']); assert.deepEqual(rot(['nd.ver', 'nd.mes']), ['Aportes · Mês']); assert.deepEqual(rot(['nd.ver', 'nd.acumulado']), ['Aportes · Acumulado']);
   assert.deepEqual(rot(['nd.ver']), ['Aportes'], 'legado = as duas'); assert.deepEqual(rot(['dash.ver']), ['Dashboard']);
-  assert.match(arr(P.chips(['nd.ver', 'nd.mes']))[0].t, /Controle de Aportes · Aba Mês/);
+  assert.match(arr(P.chips(['nd.ver', 'nd.mes']))[0].t, /Controle N.D. e Aportes · Aba Mês/);
 });
 
 test('CF · mensagem em português quando o banco ainda não conhece as abas (nd-abas.sql não rodou)', () => {
@@ -91,7 +91,7 @@ test('CF · Usuários: o desenho do editor recua as duas abas sob "Visualizar o 
   const src = ler('js/modulos/usuarios.js'); assert.match(src, /FIL=new Set\(Object\.values\(PERM\.FILHAS\)\.flat\(\)\)/); assert.match(src, /\$\{FIL\.has\(x\.k\)\?' ml-6':''\}/);
 });
 
-/* ---------- tela do Controle de Aportes ---------- */
+/* ---------- tela do Controle N.D. e Aportes ---------- */
 function tela(permissoesDoUsuario, papel = 'viewer') {
   const P = permissoes(); P.carregar({ papel, permissoes: permissoesDoUsuario });
   const els = {}, ouvintes = {}, view = { innerHTML: '', classList: { contains: () => false }, addEventListener(t, fn) { ouvintes[t] = fn }, contains: () => true, querySelectorAll: () => [] };

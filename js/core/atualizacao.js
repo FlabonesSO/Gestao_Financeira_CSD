@@ -151,7 +151,7 @@ const ATU = {
       <p class="text-sm text-slate-500 mb-3">Avisa todos os computadores com o site aberto para atualizarem. Publique <b>depois</b> que os arquivos novos já estiverem no ar no GitHub (costuma levar 1 a 2 minutos).</p>
       <p id="atu-v" class="text-sm mb-3 rounded-lg px-3 py-2 bg-slate-500/10">Lendo a versão que o servidor entrega…</p>
       <label class="block text-sm font-medium mb-1" for="atu-msg">Mensagem para os usuários (opcional)</label>
-      <input id="atu-msg" maxlength="140" class="inp w-full mb-3" placeholder="Ex.: novo módulo Controle de Aportes">
+      <input id="atu-msg" maxlength="140" class="inp w-full mb-3" placeholder="Ex.: novo módulo Controle N.D. e Aportes">
       <label class="flex items-start gap-2 text-sm mb-4"><input id="atu-for" type="checkbox" class="mt-1"><span>Atualizar sozinho depois de ${this.CONTAGEM} segundos de aviso <span class="text-slate-500">(sem marcar, cada pessoa clica em “Atualizar agora” quando puder)</span></span></label>
       <p id="atu-e" role="alert" class="hidden text-sm text-rose-600 dark:text-rose-400 mb-3"></p>
       <div class="flex justify-end gap-2"><button class="btn2" onclick="closeMd()">Cancelar</button><button id="atu-ok" class="btn" disabled>Publicar</button></div>`);

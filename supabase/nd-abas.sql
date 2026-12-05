@@ -1,11 +1,11 @@
 -- =====================================================================
--- CONTROLE DE APORTES · ABAS "MÊS" E "ACUMULADO" POR USUÁRIO  ·  rode UMA vez no SQL Editor do Supabase (é seguro rodar de novo)
+-- CONTROLE N.D. E APORTES · ABAS "MÊS" E "ACUMULADO" POR USUÁRIO  ·  rode UMA vez no SQL Editor do Supabase (é seguro rodar de novo)
 -- Pré-requisitos: permissoes.sql e nd-aportes.sql (já rodados).
 --
 -- O QUE FAZ
 --   • Acrescenta ao catálogo de permissões as chaves nd.mes (aba Mês) e nd.acumulado (aba Acumulado); marcar uma delas já marca nd.ver, como as demais ações.
---   • Quem JÁ tinha nd.ver (ver o Controle de Aportes) recebe as duas abas: ninguém perde acesso. Dali em diante o administrador marca, em Usuários, quais abas cada pessoa vê.
---   • Não altera tabela, dado ou regra de acesso (RLS) de nenhum módulo. As abas só controlam o que a TELA mostra: quem tem nd.ver continua podendo ler os dados do Controle de Aportes no banco.
+--   • Quem JÁ tinha nd.ver (ver o Controle N.D. e Aportes) recebe as duas abas: ninguém perde acesso. Dali em diante o administrador marca, em Usuários, quais abas cada pessoa vê.
+--   • Não altera tabela, dado ou regra de acesso (RLS) de nenhum módulo. As abas só controlam o que a TELA mostra: quem tem nd.ver continua podendo ler os dados do Controle N.D. e Aportes no banco.
 -- =====================================================================
 
 do $$
@@ -14,7 +14,7 @@ begin
     raise exception 'Rode antes o permissoes.sql (permissões por usuário): este script depende dele.' using errcode = '55000';
   end if;
   if to_regclass('public.nd_notas') is null then
-    raise exception 'Rode antes o nd-aportes.sql (Controle de Aportes): este script depende dele.' using errcode = '55000';
+    raise exception 'Rode antes o nd-aportes.sql (Controle N.D. e Aportes): este script depende dele.' using errcode = '55000';
   end if;
 end $$;
 
@@ -43,7 +43,7 @@ returns text[] language sql immutable set search_path = public as $$
   where not (k = 'dash.fornecedores' and p_perm && array['dash.ver','dash.publicar']);
 $$;
 
--- 2) Quem já via o Controle de Aportes continua vendo as duas abas -----------------------------------------------
+-- 2) Quem já via o Controle N.D. e Aportes continua vendo as duas abas -----------------------------------------------
 with m as (
   update public.perfis p
      set permissoes = (select array_agg(distinct k order by k) from unnest(p.permissoes || array['nd.mes','nd.acumulado']) k)
@@ -53,10 +53,10 @@ with m as (
   returning p.id
 )
 insert into public.auditoria (usuario, evento)
-select 'sistema', left('Controle de Aportes: abas Mês e Acumulado liberadas para ' || count(*) || ' usuário(s) que já viam o relatório', 200)
+select 'sistema', left('Controle N.D. e Aportes: abas Mês e Acumulado liberadas para ' || count(*) || ' usuário(s) que já viam o relatório', 200)
 from m having count(*) > 0;
 
 -- Conferência (opcional; é só leitura) -------------------------------------------------------------------------
 --   select array['nd.ver','nd.mes','nd.acumulado'] <@ public.permissoes_validas() as no_catalogo;                    -- esperado: true
 --   select public.perm_fechamento(array['nd.mes']) as fechamento;                                                    -- esperado: {nd.mes,nd.ver}
---   select login, permissoes from public.perfis where 'nd.ver' = any (permissoes) order by login;                    -- quem vê o Controle de Aportes e com quais abas
+--   select login, permissoes from public.perfis where 'nd.ver' = any (permissoes) order by login;                    -- quem vê o Controle N.D. e Aportes e com quais abas

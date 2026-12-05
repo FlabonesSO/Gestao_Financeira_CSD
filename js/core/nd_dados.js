@@ -1,4 +1,4 @@
-/* Dados do "Controle de Aportes" no Supabase — usado por js/modulos/nd_aportes.js (a tela) e testado em tests/nd_dados.test.cjs.
+/* Dados do "Controle N.D. e Aportes" no Supabase — usado por js/modulos/nd_aportes.js (a tela) e testado em tests/nd_dados.test.cjs.
    Tabelas (supabase/nd-aportes.sql): public.empresas · nd_consorciadas · nd_parametros · nd_representantes · nd_notas · nd_pagamentos · nd_aportes · nd_aporte_parcelas + bucket PRIVADO "nd-anexos".
    • TODA consulta e TODA gravação leva a empresa (empresa_id). Quem decide o que cada pessoa enxerga e grava é o BANCO (RLS: permissão E vínculo com a empresa); nada aqui é a única barreira.
    • Valores em CENTAVOS INTEIROS dentro do navegador (js/core/nd_calculo.js, NDC); em REAIS (2 casas) só na ida e na volta do banco.
@@ -36,9 +36,9 @@ const NDD = {
   /* mensagens do banco / do armazenamento em português (as do próprio banco já vêm em português e passam como estão) */
   msg(e) {
     const m = String((e && (e.message || e.error_description || e.error)) || e || ''), cd = String((e && (e.code || e.statusCode)) || ''), t = m + ' ' + cd;
-    if (this.faltaTabela(e) || /PGRST202|42883|could not find the function/i.test(t)) return 'O módulo Controle de Aportes ainda não foi instalado no banco: execute supabase/nd-aportes.sql no Supabase.';
+    if (this.faltaTabela(e) || /PGRST202|42883|could not find the function/i.test(t)) return 'O módulo Controle N.D. e Aportes ainda não foi instalado no banco: execute supabase/nd-aportes.sql no Supabase.';
     if (/bucket not found/i.test(m)) return 'O armazenamento dos PDFs das NDs ainda não foi criado. Execute supabase/nd-aportes.sql no Supabase.';
-    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle de Aportes: execute supabase/nd-aportes.sql no Supabase.';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle N.D. e Aportes: execute supabase/nd-aportes.sql no Supabase.';
     if (/nd_notas_numero_uq/i.test(m)) return 'Já existe uma ND com este número para esta Consorciada.';
     if (/nd_aportes_guia_uq/i.test(m)) return 'Já existe um aporte com este número de guia.';
     if (/nd_consorciadas_codigo_uq/i.test(m)) return 'Já existe uma Consorciada com este nome curto.';

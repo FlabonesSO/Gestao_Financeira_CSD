@@ -1,5 +1,5 @@
 'use strict';
-/* Controle de Aportes · js/core/nd_dados.js (camada de dados, sem rede): leitura da planilha-mestre (competência e data do pagamento em colunas separadas), validações iguais às do banco,
+/* Controle N.D. e Aportes · js/core/nd_dados.js (camada de dados, sem rede): leitura da planilha-mestre (competência e data do pagamento em colunas separadas), validações iguais às do banco,
    mensagens do banco em português e a conversão para o estado do cálculo. O SheetJS (biblioteca de terceiros) é trocado por um leitor de mentira que devolve as linhas prontas — aqui se testa a NOSSA leitura.
    Dados 100% fictícios (inclui a ND de SETEMBRO paga em DEZEMBRO). */
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');

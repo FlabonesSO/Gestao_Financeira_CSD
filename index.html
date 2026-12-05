@@ -2,7 +2,7 @@
 <html lang="pt-BR" class="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csd-build" content="v66">
+<meta name="csd-build" content="v67">
 <title>Gestão Financeira CSD</title>
 <link rel="icon" href="favicon.ico?v=20261204-cd" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=20261204-cd">
@@ -91,6 +91,7 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
    <button class="btn2" onclick="pdf()" aria-label="Baixar PDF">PDF</button>
    <button class="btn2 adm" data-emi-btn="xlsx" onclick="xlsAss()"><span aria-hidden="true">📊</span> Excel para assinatura</button>
    <button class="btn adm" data-emi-btn="pdf" onclick="termo()"><span aria-hidden="true">📝</span> Termo para assinatura</button>
+   <button type="button" class="btn-dest adm" data-docs-btn="fundo_reserva" title="Anexe os documentos já assinados deste relatório e abra-os na tela, sem baixar, para conferir se foram aprovados" onclick="docsBtn.abrir('fundo_reserva')"><span aria-hidden="true">✍️</span> Doc. Assinados</button>
   </div>
   <div id="fpub" role="status" data-perm="fundo.publicar" class="hidden flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-300 px-3 py-2 text-sm"><span id="fpubt" class="mr-auto"></span><button class="btn" onclick="fundoPub()"><span aria-hidden="true">📤</span> Publicar atualização</button><button class="btn2" onclick="fundoDesc()">Descartar</button></div>
   <div id="toast" role="status" aria-live="polite" class="hidden text-sm rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-3 py-2"></div>
@@ -155,16 +156,16 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
 <script src="js/core/logo_doc.js?v=20261093"></script>
 <script src="js/core/app.js?v=20261093"></script>
 <script src="js/core/cartoes.js?v=20261093"></script>
-<script src="js/core/permissoes.js?v=20261205-ck"></script>
+<script src="js/core/permissoes.js?v=20261205-cm"></script>
 <script src="js/core/config.js?v=20261093"></script>
 <script src="js/core/supabase.js?v=20261093"></script>
-<script src="js/core/atualizacao.js?v=20261204-cg"></script>
+<script src="js/core/atualizacao.js?v=20261205-cm"></script>
 <script src="js/core/base.js?v=20261093"></script>
 <script src="js/core/baseview.js?v=20261093"></script>
 <script src="js/core/fundo_status_dados.js?v=20261093"></script>
 <script src="js/core/periodo.js?v=20261093"></script>
 <script src="js/modulos/fundo_reserva.js?v=20261113-bh"></script>
-<script src="js/modulos/usuarios.js?v=20261205-ck"></script>
+<script src="js/modulos/usuarios.js?v=20261205-cm"></script>
 <script src="js/vendor/jszip.min.js?v=20261093"></script>
 <script src="js/core/xlsx_pro.js?v=20261093"></script>
 <script src="js/core/xlsx_rel.js?v=20261093"></script>
@@ -173,28 +174,29 @@ a:focus-visible,select:focus-visible,input:focus-visible,#nav *:focus-visible{ou
 <script src="js/core/nf_visualizador.js?v=20261093"></script>
 <script src="js/core/receber_dados.js?v=20261110-ai"></script>
 <script src="js/core/seguros_dados.js?v=20261093"></script>
-<script src="js/core/nd_calculo.js?v=20261204-cf"></script>
-<script src="js/core/nd_dados.js?v=20261204-ch"></script>
-<script src="js/core/nd_export.js?v=20261204-cf"></script>
+<script src="js/core/nd_calculo.js?v=20261205-cm"></script>
+<script src="js/core/nd_dados.js?v=20261205-cm"></script>
+<script src="js/core/nd_export.js?v=20261205-cm"></script>
 <script src="js/core/reidi_docs_dados.js?v=20261093"></script>
-<script src="js/core/docs_assinados_dados.js?v=20261204-ch"></script>
+<script src="js/core/docs_assinados_dados.js?v=20261205-cm"></script>
 <script src="js/core/reidi_modelo.js?v=20261093"></script>
 <script src="js/core/reidi_xlsx.js?v=20261204-ci"></script>
 <script src="js/core/reidi_importar.js?v=20261205-ck"></script>
 <script src="js/core/fluxo_modelo.js?v=20261093"></script>
 <script src="js/core/fluxo_xlsx.js?v=20261093"></script>
-<script src="js/modulos/reidi.js?v=20261205-cl"></script>
+<script src="js/modulos/reidi.js?v=20261205-cm"></script>
 <script src="js/modulos/reidi_lanc.js?v=20261205-ck"></script>
 <script src="js/modulos/reidi_docs.js?v=20261093"></script>
-<script src="js/modulos/docs_assinados.js?v=20261204-ch"></script>
+<script src="js/modulos/docs_assinados.js?v=20261205-cm"></script>
+<script src="js/modulos/docs_botao.js?v=20261205-cm"></script>
 <script src="js/modulos/faturas.js?v=20261110-af"></script>
 <script src="js/modulos/contas_receber.js?v=20261110-ai"></script>
 <script src="js/modulos/seguros.js?v=20261203-ca"></script>
-<script src="js/modulos/nd_aportes.js?v=20261205-ck"></script>
+<script src="js/modulos/nd_aportes.js?v=20261205-cm"></script>
 <script src="js/core/fluxo_bases_dados.js?v=20261202-bx"></script>
-<script src="js/modulos/fluxo_caixa.js?v=20261202-bx"></script>
+<script src="js/modulos/fluxo_caixa.js?v=20261205-cm"></script>
 <script src="js/modulos/dashboard.js?v=20261202-by"></script>
-<script src="js/core/main.js?v=20261205-ck"></script>
+<script src="js/core/main.js?v=20261205-cm"></script>
 <script src="js/core/tabelas_ordenacao.js?v=20261202-by"></script>
 
 </body>

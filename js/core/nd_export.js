@@ -1,12 +1,12 @@
-/* Controle de Aportes · EXPORTAÇÕES (só o administrador): Excel e PDF. Chamado por js/modulos/nd_aportes.js com o estado da tela { TAB, MS, DE, ATE, FC }.
-   • Excel "CONTROLE_DE_APORTES_CSD.xlsx" no padrão visual dos outros relatórios (js/core/xlsx_rel.js): abas Mês, Acumulado, NDs, Pagamentos e Aportes. Mês e Acumulado trazem os mesmos blocos da tela, cada um dizendo
+/* Controle N.D. e Aportes · EXPORTAÇÕES (só o administrador): Excel e PDF. Chamado por js/modulos/nd_aportes.js com o estado da tela { TAB, MS, DE, ATE, FC }.
+   • Excel "CONTROLE_ND_E_APORTES_CSD.xlsx" no padrão visual dos outros relatórios (js/core/xlsx_rel.js): abas Mês, Acumulado, NDs, Pagamentos e Aportes. Mês e Acumulado trazem os mesmos blocos da tela, cada um dizendo
      a data usada (competência × data do pagamento × data do depósito); NDs, Pagamentos e Aportes são as listas completas (com filtro) e respeitam o filtro de Consorciada da tela.
    • PDF "Demonstrativo de NDs e Aportes", no estilo do Termo do Fundo de Reserva (faixa azul com o logo, seções numeradas, tabelas com grade) para o período do Acumulado, e a página de assinaturas dos representantes
      legais das Consorciadas. OS NOMES DOS REPRESENTANTES SÓ APARECEM NESTE PDF (cadastrados em Parâmetros): nunca nas telas, no Excel ou nos relatórios.
    Depende de: NDD (nd_dados.js), NDC (nd_calculo.js), XP/XR (Excel), jsPDF + autoTable, LOGOD/LDR (logo_doc.js), saveAs (app.js). */
 const NDX = (() => {
   'use strict';
-  const ARQ = 'CONTROLE_DE_APORTES_CSD', MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  const ARQ = 'CONTROLE_ND_E_APORTES_CSD', MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
     dmy = iso => iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) + '/' + String(iso).slice(0, 4) : '',
     mlong = iso => MES[+String(iso).slice(5, 7) - 1][0].toUpperCase() + MES[+String(iso).slice(5, 7) - 1].slice(1) + '/' + String(iso).slice(0, 4),
     r2 = c => Math.round(c) / 100, pctP = p => (+p).toFixed(2).replace('.', ',') + '%', pctH = h => NDC.fmtH(h),
@@ -18,14 +18,14 @@ const NDX = (() => {
   /* ================================================================= EXCEL ================================================================= */
   async function excel(ctx) {
     if (typeof XP == 'undefined' || typeof XR == 'undefined') throw new Error('Biblioteca de Excel não carregada.');
-    const FC = ctx.FC || '', E = NDD.estado(), X = NDC.prep(E), wb = XP.book({ titulo: ARQ }), C = XR.C, rod = 'Consórcio Santa Dulce · Controle de Aportes';
+    const FC = ctx.FC || '', E = NDD.estado(), X = NDC.prep(E), wb = XP.book({ titulo: ARQ }), C = XR.C, rod = 'Consórcio Santa Dulce · Controle N.D. e Aportes';
     const nds = NDD.NOTAS.filter(n => !FC || n.cid == FC).sort((a, b) => ord(a.cid) - ord(b.cid) || (a.comp < b.comp ? -1 : a.comp > b.comp ? 1 : 0) || pt(a.num, b.num));
     const cons = id => X.cod(id);
     /* ---------- aba MÊS ---------- */
     {
       const m = NDC.mes(E, ctx.MS, FC || undefined), cs = m.cs, ws = wb.sheet('Mês', { tab: C.blue, grid: false, rod, land: true }), last = 8;
       ws.width(2, 30); for (let c = 3; c <= last; c++) ws.width(c, 19);
-      let r = XR.cab(ws, last, { titulo: 'Controle de Aportes · ' + mlong(ctx.MS), sub: 'Consórcio Irmã Santa Dulce · ' + filtroTxt(FC) + ' · Gerado em ' + XR.hoje() });
+      let r = XR.cab(ws, last, { titulo: 'Controle N.D. e Aportes · ' + mlong(ctx.MS), sub: 'Consórcio Irmã Santa Dulce · ' + filtroTxt(FC) + ' · Gerado em ' + XR.hoje() });
       const colsC = (rot) => [{ h: rot, g: x => x.rot, b: 1 }, ...cs.map(c => ({ h: cons(c), g: x => x.v[c], nf: 'contabil' })), { h: 'Total', g: x => cs.reduce((t, c) => t + x.v[c], 0), nf: 'contabil', b: 1 }],
         linha = (rot, f) => ({ rot, v: Object.fromEntries(cs.map(c => [c, f(c)])) });
       r = XR.sec(ws, r, 2, last, 'PAGAMENTOS DO MÊS (CAIXA) · por DATA DO PAGAMENTO');
@@ -50,7 +50,7 @@ const NDX = (() => {
     {
       const a = NDC.acumulado(E, ctx.DE, ctx.ATE, FC || undefined), cs = a.cs, ws = wb.sheet('Acumulado', { tab: C.blue, grid: false, rod, land: true }), last = 8;
       ws.width(2, 32); for (let c = 3; c <= last; c++) ws.width(c, 19);
-      let r = XR.cab(ws, last, { titulo: 'Controle de Aportes · Acumulado', sub: 'Período: ' + mlong(a.de) + ' a ' + mlong(a.ate) + ' · ' + filtroTxt(FC) + ' · Gerado em ' + XR.hoje() });
+      let r = XR.cab(ws, last, { titulo: 'Controle N.D. e Aportes · Acumulado', sub: 'Período: ' + mlong(a.de) + ' a ' + mlong(a.ate) + ' · ' + filtroTxt(FC) + ' · Gerado em ' + XR.hoje() });
       const colsC = [{ h: '', g: x => x.rot, b: 1 }, ...cs.map(c => ({ h: cons(c), g: x => x.v[c], nf: 'contabil' })), { h: 'Total', g: x => x.tot != null ? x.tot : cs.reduce((t, c) => t + x.v[c], 0), nf: 'contabil', b: 1 }],
         linha = (rot, o, nfp) => ({ rot, v: Object.fromEntries(cs.map(c => [c, nfp ? o[c] : r2(o[c])])) });
       r = XR.sec(ws, r, 2, last, 'INDICADORES DO PERÍODO');

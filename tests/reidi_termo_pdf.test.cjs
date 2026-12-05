@@ -114,18 +114,18 @@ test('CE · Página 1 do PDF = Resumo Executivo: valor total, economias, nº de 
 test('CE · Página 2 (Base detalhada): só as compras com saldo — a paga em parte com o saldo, a quitada fora, numeração 1, 2, 3…', () => {
   const T = dez(load()); T.gera('005/2026'); const det = T.PDF.tabelas[T.PDF.tabelas.length - 1], lin = Array.from(det.body, l => Array.from(l, cel));
   assert.deepEqual(lin.map(l => l[0] + ' ' + l[1]), ['1 Fornecedor Alfa', '2 Fornecedor Beta', '3 Fornecedor Gama', '4 Fornecedor Delta'], 'A, B, C e D (sem pagamento entra inteira, como na Planilha); G (quitada) e a de novembro ficam de fora; numeração sequencial');
-  assert.deepEqual([lin[0][8], lin[0][9], lin[0][10]], [m0(66000), m0(60000), m0(6000)], 'A: só o saldo — original 66.000 · negociado 60.000 · economia 6.000');
-  assert.deepEqual([lin[1][8], lin[1][9]], [m0(220000.55), m0(200000.1)], 'B: inteira'); assert.deepEqual([lin[2][8], lin[2][9]], [m0(330000), m0(310000.35)], 'C: inteira');
+  assert.deepEqual([lin[0][7], lin[0][8], lin[0][9]], [m0(66000), m0(60000), m0(6000)], 'A: só o saldo — original 66.000 · negociado 60.000 · economia 6.000');
+  assert.deepEqual([lin[1][7], lin[1][8]], [m0(220000.55), m0(200000.1)], 'B: inteira'); assert.deepEqual([lin[2][7], lin[2][8]], [m0(330000), m0(310000.35)], 'C: inteira');
   assert.ok(!lin.some(l => l.includes('Fornecedor Gama Sul') || l.includes('Fornecedor Épsilon')), 'a quitada e a de outro período não aparecem');
 });
 
 test('CE · TOTAL da Base detalhada: em R$ com centavos e SEM percentuais (como no PDF-modelo); é o mesmo número do Resumo', () => {
   const T = dez(load()); T.gera('005/2026'); const C = T.r.calc(), R = C.R, det = T.PDF.tabelas[T.PDF.tabelas.length - 1], f = det.foot[0];
-  assert.equal(det.showFoot, 'lastPage'); assert.equal(det.foot.length, 1); assert.equal(f.reduce((t, c) => t + (c && c.colSpan || 1), 0), 14, 'o TOTAL ocupa as 14 colunas da tabela');
-  assert.equal(cel(f[1]), 'TOTAL'); assert.equal(f[2].colSpan, 6);
+  assert.equal(det.showFoot, 'lastPage'); assert.equal(det.foot.length, 1); assert.equal(f.reduce((t, c) => t + (c && c.colSpan || 1), 0), 13, 'o TOTAL ocupa as 13 colunas da tabela (sem a coluna % APLICADO)');
+  assert.equal(cel(f[1]), 'TOTAL'); assert.equal(f[2].colSpan, 5);
   assert.deepEqual(Array.from(f.slice(3), cel), ['R$ 616.000,55', 'R$ 570.000,45', 'R$ 46.000,10', m2(R.et)], 'valor original · valor após negociação · economia real · economia teórica');
   assert.ok(!f.some(c => /%/.test(cel(c))), 'sem percentuais no TOTAL'); assert.equal(f[5].colSpan, 2); assert.equal(f[6].colSpan, 2);
-  const et = Array.from(det.body).reduce((t, l) => t + Number(String(cel(l[12])).replace(/[^\d]/g, '')), 0); assert.ok(Math.abs(R.et - et) <= det.body.length, 'a economia teórica do TOTAL bate com a soma das linhas (±R$ 1 por linha de arredondamento)');
+  const et = Array.from(det.body).reduce((t, l) => t + Number(String(cel(l[11])).replace(/[^\d]/g, '')), 0); assert.ok(Math.abs(R.et - et) <= det.body.length, 'a economia teórica do TOTAL bate com a soma das linhas (±R$ 1 por linha de arredondamento)');
   assert.equal(T.PDF.tabelas[0].foot[0][2], m0(R.vn), 'o mesmo valor do TOTAL da página 1');
 });
 
@@ -342,4 +342,19 @@ test('CG · prazo da transferência em 2027: Carnaval (seg 08/02), Sexta-feira S
   const T = load(); assert.equal(DSEM[dow('2027-02-08')], 'seg');
   assert.equal(dt(T, '2027-01-29', ''), '2027-02-10', '29/01 + 10 = segunda 08/02 (Carnaval): pula para a quarta 10/02 (+12)');
   assert.equal(dt(T, '2027-02-01', ''), '2027-02-10', '+10 = qui 11/02; +11, +12 sem segunda/quarta; volta: quarta 10/02');
+});
+
+/* ===================== V67 · saiu a coluna "% APLICADO (ALÍQ. REF.)" ===================== */
+test('CE · V67 · Base detalhada sem a coluna "% APLICADO (ALÍQ. REF.)": 13 colunas, cabeçalho, corpo, TOTAL e larguras coerentes', () => {
+  const T = dez(load()); T.gera('005/2026'); const det = T.PDF.tabelas[T.PDF.tabelas.length - 1];
+  const h0 = Array.from(det.head[0]), h1 = Array.from(det.head[1], cel);
+  assert.deepEqual(h1, ['Nº', 'FORNECEDOR', 'ITEM/DESCRIÇÃO', 'CATEGORIA', 'Nº PEDIDO / PROCESSO / NF', 'DATA PAGAMENTO PREVISTA', 'RESPONSÁVEL', 'VALOR ORIGINAL (R$)', 'VALOR APÓS NEGOCIAÇÃO REIDI (R$)', h1[9], h1[10], h1[11], h1[12]], 'cabeçalho sem o % aplicado');
+  assert.ok(!h1.some(x => /APLICADO|AL[ÍI]Q/.test(x)), 'nenhuma coluna de alíquota de referência');
+  assert.equal(h1.length, 13); assert.equal(h0[0].colSpan, 9, 'a faixa vazia à esquerda cobre as 9 colunas antes das economias'); assert.equal(h0.reduce((t, c) => t + (c.colSpan || 1), 0), 13);
+  det.body.forEach(l => assert.equal(l.length, 13, 'toda linha tem 13 células'));
+  const tudo = [].concat(...det.body).map(cel).join('|'); assert.ok(!/\(\d+(,\d+)?%\)/.test(tudo), 'a alíquota entre parênteses saiu do corpo');
+  assert.deepEqual(Array.from(det.body[0], cel).slice(6, 7), [det.body[0][6] && cel(det.body[0][6])], 'a coluna 6 agora é o RESPONSÁVEL');
+  const cs = det.columnStyles, fixas = Object.keys(cs).map(k => cs[k].cellWidth).reduce((a, b) => a + b, 0);
+  assert.ok(!(13 in cs), 'nenhum estilo de coluna sobrando'); assert.ok(Object.keys(cs).every(k => k < 13));
+  assert.ok(fixas < 762 && 762 - fixas >= 120, 'a coluna ITEM/DESCRIÇÃO (automática) ficou com o resto da largura útil: ' + (762 - fixas));
 });

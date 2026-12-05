@@ -1,4 +1,4 @@
-/* Relatório "Doc Assinados" (só administrador): anexa os documentos já assinados do REIDI, do FUNDO DE RESERVA, do FLUXO DE CAIXA e do CONTROLE DE APORTES e os ABRE NA PRÓPRIA TELA,
+/* Relatório "Doc Assinados" (só administrador): anexa os documentos já assinados do REIDI, do FUNDO DE RESERVA, da PROGRAMAÇÃO FINANCEIRA QUADRIMESTRAL e do CONTROLE N.D. E APORTES e os ABRE NA PRÓPRIA TELA,
    sem baixar, para conferir. Quatro abas (mais "Todos"), cada uma com a contagem. Ao anexar escolhe-se a categoria e, se quiser, uma referência (texto livre, até 120
    caracteres, por exemplo "Termo 001/2026 · NF 00000004"); vários arquivos de uma vez (PDF, PNG, JPG ou WEBP, até 10 MB cada). Cada documento mostra quem anexou e quando.
    Excluir pede confirmação; editar não existe (exclui-se e anexa-se de novo). Busca por nome, referência, categoria ou quem anexou.
@@ -36,7 +36,7 @@
     nomeAba = () => ABA == 'todos' ? 'Todos' : DOCA.rotCat(ABA);
 
   const casca = () => `<div class="flex flex-wrap items-center gap-2">
-      <div class="mr-auto"><h1 class="text-2xl font-bold leading-tight">Doc Assinados</h1><p class="text-sm text-slate-500">Documentos assinados do REIDI, do Fundo de Reserva, do Fluxo de Caixa e do Controle de Aportes</p></div>
+      <div class="mr-auto"><h1 class="text-2xl font-bold leading-tight">Doc Assinados</h1><p class="text-sm text-slate-500">Documentos assinados do REIDI, do Fundo de Reserva, da Programação Financeira Quadrimestral e do Controle N.D. e Aportes</p></div>
       <button type="button" id="docs-add" class="btn" data-a="anexar">＋ Anexar documento</button></div>
     <div id="docs-tabs" class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Categorias"></div>
     <div id="docs-st" role="status" aria-live="polite"></div>

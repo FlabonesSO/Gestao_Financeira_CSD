@@ -62,7 +62,7 @@ function uPk(el){const k=el.dataset.pk,q=x=>document.querySelector(`#uperm [data
  if(!el.checked)Object.keys(PERM.DEP).forEach(a=>{if(PERM.DEP[a]==k)q(a).checked=false});
  /* opções que se excluem (ex.: “Somente a aba Saída · Fornecedores” × “Visualizar o relatório”): a última marcada vence */
  if(el.checked)[k,PERM.DEP[k]].filter(Boolean).forEach(x=>(PERM.EXC[x]||[]).forEach(o=>{const c=q(o);if(c)c.checked=false}));
- /* pedido CF · Controle de Aportes: o "ver" tem as ABAS (Mês, Acumulado). Marcar o "ver" sem nenhuma aba marca as duas; marcar uma aba já marca o "ver"; desmarcar a ÚLTIMA aba desmarca o "ver" e as ações dele (sem aba não há o que ver) */
+ /* pedido CF · Controle N.D. e Aportes: o "ver" tem as ABAS (Mês, Acumulado). Marcar o "ver" sem nenhuma aba marca as duas; marcar uma aba já marca o "ver"; desmarcar a ÚLTIMA aba desmarca o "ver" e as ações dele (sem aba não há o que ver) */
  Object.keys(PERM.FILHAS).forEach(v=>{const fs=PERM.FILHAS[v],cv=q(v);if(!cv)return;
   if(fs.includes(k)&&!el.checked&&!fs.some(f=>q(f).checked)){cv.checked=false;Object.keys(PERM.DEP).forEach(a=>{if(PERM.DEP[a]==v)q(a).checked=false})}
   if(cv.checked&&!fs.some(f=>q(f).checked))fs.forEach(f=>{q(f).checked=true})});uPn()}
