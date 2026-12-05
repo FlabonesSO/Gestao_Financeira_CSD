@@ -16,7 +16,7 @@ test('CF · catálogo: o Controle N.D. e Aportes tem "ver" e as duas abas (nessa
   assert.equal(nd.p.find(x => x.k == 'nd.mes').t, 'Aba Mês'); assert.equal(nd.p.find(x => x.k == 'nd.acumulado').t, 'Aba Acumulado');
   assert.equal(P.DEP['nd.mes'], 'nd.ver'); assert.equal(P.DEP['nd.acumulado'], 'nd.ver'); assert.equal(P.DEP['nd.lancar'], 'nd.ver');
   assert.deepEqual(arr(P.FILHAS['nd.ver']), ['nd.mes', 'nd.acumulado']);
-  assert.equal(P.TODAS.length, 25, '23 de antes + 2 novas (igual ao catálogo do banco)'); assert.equal(P.MARCAR_TUDO.length, 24, 'marcar tudo = sem a alternativa restrita do Dashboard');
+  assert.equal(P.TODAS.length, 26, '23 de antes + 2 abas do N.D. + docs.ver (igual ao catálogo do banco)'); assert.equal(P.MARCAR_TUDO.length, 25, 'marcar tudo = sem a alternativa restrita do Dashboard');
   assert.ok(P.PADRAO.admin.includes('nd.mes') && P.PADRAO.admin.includes('nd.acumulado')); assert.ok(!P.PADRAO.viewer.some(k => k.startsWith('nd.')), 'os perfis comuns não ganham Controle N.D. e Aportes');
 });
 
@@ -25,7 +25,7 @@ test('CF · só o Mês, só o Acumulado ou as duas: é o que o administrador mar
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['nd.ver', 'nd.mes'] })), ['nd.ver', 'nd.mes']);
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['nd.ver', 'nd.acumulado'] })), ['nd.ver', 'nd.acumulado']);
   assert.deepEqual(arr(P.efetivas({ papel: 'viewer', permissoes: ['dash.ver', 'nd.acumulado', 'nd.mes', 'nd.ver'] })), ['dash.ver', 'nd.ver', 'nd.mes', 'nd.acumulado']);
-  assert.equal(P.efetivas({ papel: 'admin', permissoes: ['dash.ver'] }).length, 25, 'administrador: tudo');
+  assert.equal(P.efetivas({ papel: 'admin', permissoes: ['dash.ver'] }).length, 26, 'administrador: tudo');
 });
 
 test('CF · quem já tinha só o "ver" (antes das abas) segue com as DUAS abas — ninguém perde acesso entre subir o site e rodar o nd-abas.sql', () => {

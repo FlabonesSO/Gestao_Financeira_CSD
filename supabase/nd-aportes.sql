@@ -39,7 +39,8 @@ returns text[] language sql immutable set search_path = public as $$
   select array['fundo.ver','fundo.publicar','fat.ver','fat.anexar','fat.excluir','receber.ver','receber.lancar','receber.excluir',
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
-               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']::text[];       -- nd.* = Controle de Aportes
+               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
+               'docs.ver']::text[];       -- nd.* = Controle de Aportes
 $$;
 create or replace function public.perm_fechamento(p_perm text[])
 returns text[] language sql immutable set search_path = public as $$

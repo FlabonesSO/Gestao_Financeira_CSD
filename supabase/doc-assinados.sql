@@ -11,9 +11,10 @@
 --   Os documentos que já foram anexados pelo botão "Doc. Assinados" do REIDI (reidi-docs-assinados.sql) continuam onde estão e aparecem na aba REIDI.
 --
 -- QUEM PODE
---   Somente o ADMINISTRADOR ativo (a mesma regra do botão "Doc. Assinados" do REIDI): ver a lista, abrir/baixar, anexar e excluir.
+--   ANEXAR e EXCLUIR: somente o ADMINISTRADOR ativo.
+--   VER a lista e abrir/baixar: o administrador e quem tiver a permissão docs.ver (V68: o administrador marca em Usuários › Doc Assinados; instale com o docs-permissao.sql).
 --   Tudo é aplicado AQUI, no banco (RLS e regras do armazenamento): quem não é administrador não recebe a lista nem os arquivos,
---   mesmo que abra o endereço direto ou use a API.
+--   mesmo que abra o endereço direto ou use a API. Sem a permissão docs.ver, só o administrador lê.
 --
 -- GARANTIAS DO BANCO (ninguém pula pela tela)
 --   • Categoria só uma das quatro · só PDF, PNG, JPG ou WEBP · tamanho de 1 byte a 10 MB · nome de 1 a 200 caracteres e referência de 1 a 120
@@ -22,7 +23,7 @@
 --   • O documento anexado NUNCA é alterado: não existe regra de alteração nem no registro nem no arquivo. Para trocar, exclua e anexe de novo.
 --   • Cada anexo e cada exclusão vai para a Auditoria (gatilho no banco), com a categoria.
 --
--- DEPOIS DE RODAR: suba o site novo (o item "Doc Assinados" aparece no menu, só para administradores). Nenhuma permissão nova a marcar.
+-- DEPOIS DE RODAR: suba o site novo (o item "Doc Assinados" aparece no menu para administradores e, desde a V68, para quem tiver a permissão docs.ver — rode também o docs-permissao.sql).
 -- =====================================================================
 
 -- 0) Pré-requisitos ----------------------------------------------------------------------------
@@ -115,14 +116,27 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- 5) Regras de acesso (RLS) e do armazenamento — SÓ ADMINISTRADOR ---------------------------------------
+-- 5) Regras de acesso (RLS) e do armazenamento — LER: administrador ou docs.ver · ANEXAR e EXCLUIR: SÓ ADMINISTRADOR ------------
 -- Não há regra de alteração (UPDATE): o documento anexado nunca é sobrescrito.
+-- Quem pode LER (ver a lista, abrir e baixar): o administrador ativo OU quem tem a permissão docs.ver (marcada em Usuários; o catálogo vem do permissoes.sql e do docs-permissao.sql).
+-- Anexar e excluir continuam SÓ do administrador. Se o permissoes.sql ainda não existir neste banco, vale só o administrador.
+create or replace function public.pode_ver_docs_assinados()
+returns boolean language plpgsql security definer stable set search_path = public as $$
+begin
+  if public.is_admin() then return true; end if;
+  if to_regprocedure('public.tem_permissao(text)') is null then return false; end if;
+  return coalesce(public.tem_permissao('docs.ver'), false);
+end;
+$$;
+revoke execute on function public.pode_ver_docs_assinados() from public, anon;
+grant  execute on function public.pode_ver_docs_assinados() to authenticated;
+
 alter table public.docs_assinados enable row level security;
 revoke all on table public.docs_assinados from anon, authenticated;
 grant select, insert, delete on table public.docs_assinados to authenticated;
 
 drop policy if exists docs_ass_select on public.docs_assinados;
-create policy docs_ass_select on public.docs_assinados for select to authenticated using (public.is_admin());
+create policy docs_ass_select on public.docs_assinados for select to authenticated using (public.pode_ver_docs_assinados());
 drop policy if exists docs_ass_insert on public.docs_assinados;
 create policy docs_ass_insert on public.docs_assinados for insert to authenticated with check (public.is_admin());
 drop policy if exists docs_ass_delete on public.docs_assinados;
@@ -131,7 +145,7 @@ create policy docs_ass_delete on public.docs_assinados for delete to authenticat
 -- arquivos: ver/baixar, enviar e apagar (sem UPDATE)
 drop policy if exists docs_ass_arq_select on storage.objects;
 create policy docs_ass_arq_select on storage.objects for select to authenticated
-  using (bucket_id = 'docs-assinados' and public.is_admin());
+  using (bucket_id = 'docs-assinados' and public.pode_ver_docs_assinados());
 drop policy if exists docs_ass_arq_insert on storage.objects;
 create policy docs_ass_arq_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'docs-assinados' and public.is_admin());
@@ -143,9 +157,9 @@ create policy docs_ass_arq_delete on storage.objects for delete to authenticated
 --   1) a tabela e o armazenamento existem (2 linhas: a tabela com rls = true e o bucket com privado = true):
 --        select 'tabela' as tipo, relname as nome, relrowsecurity as ok from pg_class where relname = 'docs_assinados' and relnamespace = 'public'::regnamespace
 --        union all select 'bucket', id, not public from storage.buckets where id = 'docs-assinados';
---   2) regras de acesso (6 linhas; todas com so_admin = true):
+--   2) regras de acesso (6 linhas; todas com so_admin = true — a leitura passa por pode_ver_docs_assinados(), que vale para o administrador e para quem tem docs.ver):
 --        select tablename as tabela, policyname as regra, cmd as comando,
---               (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'is_admin' as so_admin
+--               (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'is_admin|pode_ver_docs_assinados' as so_admin
 --          from pg_policies
 --         where (schemaname = 'public' and tablename = 'docs_assinados')
 --            or (schemaname = 'storage' and tablename = 'objects' and policyname like 'docs_ass_arq_%')

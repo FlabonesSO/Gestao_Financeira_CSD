@@ -30,6 +30,9 @@
 --   seg.excluir          Seguros: excluir empresas (sem pagamentos) e pagamentos             (as tabelas e o armazenamento são criados pelo seguros.sql)
 --   nd.ver               Controle de Aportes: ver as abas Mês e Acumulado          nd.lancar    lançar NDs e pagamentos, anexar o PDF   nd.excluir  excluir NDs/pagamentos/PDFs   nd.importar  importar a planilha
 --                        (as tabelas, o armazenamento e as regras por EMPRESA são criados pelo nd-aportes.sql; aportes, parâmetros e exportações são só do administrador)
+--   docs.ver             Doc Assinados: ver e abrir/baixar TODOS os documentos assinados (REIDI, Fundo de Reserva, Programação Financeira Quadrimestral e Controle N.D. e Aportes), no relatório e no botão "Doc. Assinados" de cada
+--                        relatório (as tabelas e o armazenamento são do doc-assinados.sql; as regras de leitura por permissão vêm do docs-permissao.sql). Anexar e excluir continuam SÓ do administrador.
+--                        O perfil Visualização (viewer) já nasce com o docs.ver, para ver as assinaturas de aprovação; os demais perfis só ganham se o administrador marcar.
 --   (Usuários, Termo para assinatura e "Planilha (modelo)" do REIDI continuam exclusivos do administrador.)
 --   Quem recebe uma ação (publicar, anexar, lançar...) recebe junto a permissão de ver do mesmo relatório.
 --   O Dashboard "somente Fornecedores" NÃO lê a base completa (public.dashboard_dados): lê só a cópia com os pagamentos a fornecedores,
@@ -45,7 +48,8 @@ returns text[] language sql immutable set search_path = public as $$
   select array['fundo.ver','fundo.publicar','fat.ver','fat.anexar','fat.excluir','receber.ver','receber.lancar','receber.excluir',
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
-               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']::text[];
+               'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
+               'docs.ver']::text[];
 $$;
 
 -- permissões iniciais de cada perfil (iguais ao acesso que cada perfil sempre teve)
@@ -53,7 +57,7 @@ create or replace function public.perm_padrao(p_papel text)
 returns text[] language sql immutable set search_path = public as $$
   select case p_papel
     when 'admin'       then public.permissoes_validas()
-    when 'viewer'      then array['dash.ver','fat.ver','fluxo.ver','fundo.ver','reidi.ver']::text[]
+    when 'viewer'      then array['dash.ver','fat.ver','fluxo.ver','fundo.ver','reidi.ver','docs.ver']::text[]
     when 'lancador'    then array['lanc.lancar','reidi.ver']::text[]
     when 'faturamento' then array['fat.anexar','fat.ver']::text[]
     else array[]::text[]

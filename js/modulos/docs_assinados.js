@@ -1,10 +1,12 @@
-/* Relatório "Doc Assinados" (só administrador): anexa os documentos já assinados do REIDI, do FUNDO DE RESERVA, da PROGRAMAÇÃO FINANCEIRA QUADRIMESTRAL e do CONTROLE N.D. E APORTES e os ABRE NA PRÓPRIA TELA,
+/* Relatório "Doc Assinados": anexa (só administrador) os documentos já assinados do REIDI, do FUNDO DE RESERVA, da PROGRAMAÇÃO FINANCEIRA QUADRIMESTRAL e do CONTROLE N.D. E APORTES e os ABRE NA PRÓPRIA TELA,
    sem baixar, para conferir. Quatro abas (mais "Todos"), cada uma com a contagem. Ao anexar escolhe-se a categoria e, se quiser, uma referência (texto livre, até 120
    caracteres, por exemplo "Termo 001/2026 · NF 00000004"); vários arquivos de uma vez (PDF, PNG, JPG ou WEBP, até 10 MB cada). Cada documento mostra quem anexou e quando.
    Excluir pede confirmação; editar não existe (exclui-se e anexa-se de novo). Busca por nome, referência, categoria ou quem anexou.
    Os documentos anexados antes pelo botão "Doc. Assinados" do REIDI aparecem na aba REIDI (e continuam no botão do REIDI).
    Dados: DOCA (js/core/docs_assinados_dados.js) · visualizador: NFV (js/core/nf_visualizador.js) · janela: mo()/closeMd() (js/modulos/usuarios.js).
-   O item do menu só aparece para o administrador (main.js: adm:true) e o banco também só entrega a lista e os arquivos para administrador. */
+   Pedido CI (V68): quem tem a permissão "docs.ver" (Usuários › Doc Assinados · Visualizar o relatório; o perfil Visualização já vem com ela) abre o relatório e VÊ/BAIXA os documentos das 4 categorias em
+   modo SOMENTE LEITURA: sem "＋ Anexar documento" e sem "🗑 Excluir". Anexar e excluir continuam só do administrador (o banco também barra: supabase/doc-assinados.sql + docs-permissao.sql).
+   O item do menu aparece para quem tem docs.ver (main.js: perm:'docs.ver') e o banco só entrega a lista e os arquivos a administrador ou a quem tem docs.ver. */
 (() => {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
@@ -14,6 +16,7 @@
     /* textos do visualizador (padrão dele é "NF") */
     TXT = { rotulo: 'Documento assinado', carregando: 'Carregando o documento…', falhaAbrir: 'Não foi possível abrir o documento', falhaBaixar: 'Não consegui baixar o documento', falhaCarregar: 'Não consegui carregar o documento' },
     admin = () => typeof ROLE != 'undefined' && ROLE == 'admin',
+    podeVer = () => typeof PERM != 'undefined' ? PERM.tem('docs.ver') : admin(),   /* ver/abrir/baixar: administrador ou docs.ver · anexar/excluir: só admin() */
     pagina = () => document.querySelector('[data-view="docs"]'),
     /* a janela de anexar está aberta (e é a nossa)? devolve a raiz */
     dlg = () => { const m = $id('md'), r = $id('docs-dlg'); return m && r && !m.classList.contains('hidden') ? r : null };
@@ -24,7 +27,7 @@
     CONF = null,                           /* key do documento que espera a confirmação de exclusão */
     SEL = [],                              /* arquivos escolhidos na janela de anexar: { f: File, er: 'texto do problema' | '' } */
     DMSG = null,                           /* mensagens da janela de anexar: { er: ['linhas'] } */
-    TOK = 0;
+    TOK = 0, LIGADO = false;               /* LIGADO: o clique da página já foi ligado (a página pode ser refeita ao trocar de usuário) */
 
   const quando = d => 'Anexado' + (d.por ? ' por ' + d.por : '') + (d.em ? ' em ' + BASE.fdh(d.em) : ''),
     detalhe = d => [quando(d), RDOC.ROT[d.tipo] || '', RDOC.tam(d.bytes)].filter(Boolean).join(' · '),
@@ -37,7 +40,7 @@
 
   const casca = () => `<div class="flex flex-wrap items-center gap-2">
       <div class="mr-auto"><h1 class="text-2xl font-bold leading-tight">Doc Assinados</h1><p class="text-sm text-slate-500">Documentos assinados do REIDI, do Fundo de Reserva, da Programação Financeira Quadrimestral e do Controle N.D. e Aportes</p></div>
-      <button type="button" id="docs-add" class="btn" data-a="anexar">＋ Anexar documento</button></div>
+      ${admin() ? '<button type="button" id="docs-add" class="btn" data-a="anexar">＋ Anexar documento</button>' : '<span class="rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300 px-3 py-1 text-xs font-medium" data-somente-leitura>👁 Somente visualização</span>'}</div>
     <div id="docs-tabs" class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Categorias"></div>
     <div id="docs-st" role="status" aria-live="polite"></div>
     <div class="card space-y-3">
@@ -62,7 +65,7 @@
   }
 
   function linha(d) {
-    const conf = CONF == d.key, img = d.tipo != 'application/pdf', k = esc(d.key), off = BUSY ? 'disabled' : '';
+    const conf = CONF == d.key && admin(), img = d.tipo != 'application/pdf', k = esc(d.key), off = BUSY ? 'disabled' : '';
     return `<li class="rounded-xl border ${conf ? 'border-rose-500/50 bg-rose-500/5' : 'border-slate-200 dark:border-slate-800'} px-3 py-2.5" data-doc="${k}" data-cat="${esc(d.cat)}">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="text-2xl shrink-0" aria-hidden="true">${img ? '🖼️' : '📄'}</span>
@@ -70,9 +73,9 @@
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium truncate max-w-full" title="${esc(d.nome)}" data-nome>${esc(d.nome)}</span>${ABA == 'todos' ? `<span class="shrink-0 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 text-xs font-medium" data-cat-chip>${esc(DOCA.rotCat(d.cat))}</span>` : ''}</div>
           ${d.ref ? `<div class="text-sm text-slate-700 dark:text-slate-300 break-words" data-ref><span class="text-slate-500">Referência:</span> ${esc(d.ref)}</div>` : ''}
           <div class="text-xs text-slate-500" data-meta>${esc(detalhe(d))}${d.legado ? ' · <span data-legado title="Anexado antes pelo botão Doc. Assinados do REIDI">anexo anterior do REIDI</span>' : ''}</div></div>
-        ${conf ? '' : `<button type="button" class="btn" data-a="ver" data-id="${k}" ${off}>👁 Abrir</button><button type="button" class="btn2" data-a="baixar" data-id="${k}" ${off}>⬇ Baixar</button><button type="button" class="btn2 text-rose-600 dark:text-rose-400" data-a="pedir" data-id="${k}" ${off}>🗑 Excluir</button>`}
+        ${conf ? '' : `<button type="button" class="btn" data-a="ver" data-id="${k}" ${off}>👁 Abrir</button><button type="button" class="btn2" data-a="baixar" data-id="${k}" ${off}>⬇ Baixar</button>${admin() ? `<button type="button" class="btn2 text-rose-600 dark:text-rose-400" data-a="pedir" data-id="${k}" ${off}>🗑 Excluir</button>` : ''}`}
       </div>
-      ${conf ? `<div class="mt-2 flex flex-wrap items-center gap-2 text-sm" data-conf><span class="mr-auto min-w-0 break-words">Excluir <b>${esc(d.nome)}</b>? Não dá para desfazer.</span><button type="button" class="btn2" data-a="cancela" ${off}>Cancelar</button><button type="button" class="btn !bg-rose-600 hover:!bg-rose-500" data-a="exclui" data-id="${k}" ${off}>Sim, excluir</button></div>` : ''}
+      ${conf && admin() ? `<div class="mt-2 flex flex-wrap items-center gap-2 text-sm" data-conf><span class="mr-auto min-w-0 break-words">Excluir <b>${esc(d.nome)}</b>? Não dá para desfazer.</span><button type="button" class="btn2" data-a="cancela" ${off}>Cancelar</button><button type="button" class="btn !bg-rose-600 hover:!bg-rose-500" data-a="exclui" data-id="${k}" ${off}>Sim, excluir</button></div>` : ''}
     </li>`
   }
 
@@ -83,15 +86,15 @@
       return `<div class="rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 px-3 py-3 text-sm mb-3" data-erro>⚠ Não consegui carregar a lista: ${esc(DOCA.erro)}</div><button type="button" class="btn2" data-a="recarregar">Tentar de novo</button>`
     }
     const v = visiveis(), tot = DOCA.L.filter(d => ABA == 'todos' || d.cat == ABA).length;
-    if (!tot) return `<div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-4 py-8 text-center text-sm text-slate-500" data-vazio>${ABA == 'todos' ? 'Nenhum documento assinado anexado ainda.' : 'Nenhum documento em ' + esc(nomeAba()) + ' ainda.'}<br>Use <b>＋ Anexar documento</b> para enviar o primeiro.</div>`;
+    if (!tot) return `<div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-4 py-8 text-center text-sm text-slate-500" data-vazio>${ABA == 'todos' ? 'Nenhum documento assinado anexado ainda.' : 'Nenhum documento em ' + esc(nomeAba()) + ' ainda.'}${admin() ? '<br>Use <b>＋ Anexar documento</b> para enviar o primeiro.' : ''}</div>`;
     if (!v.length) return `<div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-4 py-8 text-center text-sm text-slate-500" data-sem-resultado>Nenhum documento encontrado para “${esc(Q.trim())}”${ABA == 'todos' ? '' : ' em ' + esc(nomeAba())}.</div>`;
     return `<div class="text-xs text-slate-500 mb-2" data-conta>${Q.trim() ? pl(v.length, 'documento encontrado', 'documentos encontrados') + ' de ' + tot : pl(v.length, 'documento anexado', 'documentos anexados')}${ABA == 'todos' ? '' : ' · ' + esc(nomeAba())}</div><ul class="space-y-2">${v.map(linha).join('')}</ul>`
   }
 
   function desenha() {
     if (!pagina() || !$id('docs-tabs')) return;
-    const add = $id('docs-add'); add.disabled = BUSY || CARGA != 'ok';
-    add.classList.toggle('opacity-50', add.disabled); add.classList.toggle('cursor-not-allowed', add.disabled);
+    const add = $id('docs-add');   /* só o administrador tem o botão de anexar */
+    if (add) { add.disabled = BUSY || CARGA != 'ok'; add.classList.toggle('opacity-50', add.disabled); add.classList.toggle('cursor-not-allowed', add.disabled) }
     $id('docs-tabs').innerHTML = abas(); $id('docs-st').innerHTML = estado(); $id('docs-lista').innerHTML = lista()
   }
 
@@ -100,10 +103,13 @@
   }
 
   async function show() {
-    if (!admin()) return;
+    if (!podeVer()) return;
     const p = pagina(); if (!p) return;
     CARGA = 'carregando'; BUSY = false; PROG = ''; MSG = null; CONF = null; const tok = ++TOK;
-    if (!$id('docs-tabs')) { p.innerHTML = casca(); p.addEventListener('click', clique); $id('docs-q').addEventListener('input', e => { Q = e.target.value; CONF = null; desenha() }) }
+    if (!$id('docs-tabs') || p.dataset.adm != String(admin())) {   /* refaz a página se mudou o tipo de usuário (administrador × só leitura) */
+      p.innerHTML = casca(); p.dataset.adm = String(admin()); if (!LIGADO) { p.addEventListener('click', clique); LIGADO = true }
+      $id('docs-q').addEventListener('input', e => { Q = e.target.value; CONF = null; desenha() })
+    }
     $id('docs-q').value = Q; desenha();
     await recarrega(); if (tok != TOK) return; desenha()
   }
@@ -112,12 +118,12 @@
     const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
     const a = b.dataset.a, id = b.dataset.id;
     if (a == 'aba') { ABA = id; CONF = null; desenha() }
-    else if (a == 'anexar') { if (!BUSY && CARGA == 'ok') abreAnexar() }
+    else if (a == 'anexar') { if (admin() && !BUSY && CARGA == 'ok') abreAnexar() }
     else if (a == 'ver') ver(id);
     else if (a == 'baixar') baixa(id);
-    else if (a == 'pedir') { if (!BUSY) { CONF = id; MSG = null; desenha(); const c = document.querySelector('[data-view="docs"] [data-a="cancela"]'); if (c) c.focus() } }
+    else if (a == 'pedir') { if (admin() && !BUSY) { CONF = id; MSG = null; desenha(); const c = document.querySelector('[data-view="docs"] [data-a="cancela"]'); if (c) c.focus() } }
     else if (a == 'cancela') { const k = CONF; CONF = null; desenha(); const x = k && Array.from(document.querySelectorAll('[data-view="docs"] [data-doc]')).find(li => li.dataset.doc == k); const y = x && x.querySelector('[data-a="pedir"]'); if (y) y.focus() }
-    else if (a == 'exclui') exclui(id);
+    else if (a == 'exclui') { if (admin()) exclui(id) }
     else if (a == 'recarregar') { CARGA = 'carregando'; desenha(); recarrega().then(desenha) }
   }
 
@@ -134,7 +140,7 @@
   }
 
   async function exclui(key) {
-    if (BUSY) return; BUSY = true; PROG = 'Excluindo…'; desenha(); let m;
+    if (BUSY || !admin()) return; BUSY = true; PROG = 'Excluindo…'; desenha(); let m;
     try { await DOCA.excluir(key); m = { ok: 'Documento excluído.', er: [] } } catch (e) { m = { ok: '', er: [(e && e.message) || String(e)] } }
     CONF = null; BUSY = false; PROG = ''; MSG = m; await recarrega(); desenha();
     const a = $id('docs-add'); if (a && !a.disabled) a.focus()

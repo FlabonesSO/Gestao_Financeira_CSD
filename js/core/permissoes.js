@@ -7,7 +7,7 @@
    Carregado logo depois de app.js; usado por main.js, usuarios.js e por todos os módulos. */
 const PERM = (() => {
   'use strict';
-  /* catálogo, na ordem do menu (Dashboard, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle N.D. e Aportes) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
+  /* catálogo, na ordem do menu (Dashboard, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle N.D. e Aportes, Doc Assinados) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
      Exceção: "dash.fornecedores" NÃO depende do "ver": é uma alternativa MAIS RESTRITA a ele (só a aba Saída · Fornecedores). Quem tem o "ver" já enxerga essa aba (ver SUB abaixo) */
   const GRUPOS = [
     { g: 'dash', t: 'Dashboard Financeiro', s: 'Dashboard', ic: '📈', p: [
@@ -43,7 +43,10 @@ const PERM = (() => {
       { k: 'nd.acumulado', t: 'Aba Acumulado', d: 'Ver a aba Acumulado: período, posição por Consorciada, evolução mês a mês, NDs em aberto e aportes', s: 'Aportes · Acumulado' },
       { k: 'nd.lancar', t: 'Lançar NDs e pagamentos', d: 'Lançar e editar NDs e pagamentos e anexar o PDF da ND' },
       { k: 'nd.excluir', t: 'Excluir NDs e pagamentos', d: 'Excluir NDs (sem pagamento), pagamentos e PDFs' },
-      { k: 'nd.importar', t: 'Importar a planilha-mestre', d: 'Importar NDs e pagamentos da planilha (atualiza o que mudou e nunca apaga)' }] }
+      { k: 'nd.importar', t: 'Importar a planilha-mestre', d: 'Importar NDs e pagamentos da planilha (atualiza o que mudou e nunca apaga)' }] },
+    /* pedido CI (V68): quem tem docs.ver abre o relatório Doc Assinados e o botão "✍️ Doc. Assinados" de cada relatório SÓ PARA VER/BAIXAR (todas as 4 categorias). Anexar e excluir continuam só do administrador */
+    { g: 'docs', t: 'Doc Assinados', s: 'Doc Assinados', ic: '✍️', p: [
+      { k: 'docs.ver', t: 'Visualizar o relatório', d: 'Abrir o Doc Assinados e ver/baixar todos os documentos assinados (REIDI, Fundo de Reserva, Programação Financeira Quadrimestral e Controle N.D. e Aportes), também pelo botão ✍️ Doc. Assinados de cada relatório. Anexar e excluir continuam só com o administrador' }] }
   ];
   const TODAS = GRUPOS.flatMap(g => g.p.map(x => x.k)),
     /* quem recebe uma ação recebe junto o "ver" do mesmo relatório (igual a public.perm_fechamento) */
@@ -59,7 +62,7 @@ const PERM = (() => {
     MARCAR_TUDO = TODAS.filter(k => !SUB[k]),   /* "Marcar tudo" = acesso completo (sem a alternativa restrita) */
     PADRAO = {
       admin: TODAS,
-      viewer: ['dash.ver', 'fat.ver', 'fluxo.ver', 'fundo.ver', 'reidi.ver'],
+      viewer: ['dash.ver', 'fat.ver', 'fluxo.ver', 'fundo.ver', 'reidi.ver', 'docs.ver'],   /* docs.ver: o perfil Visualização vê as assinaturas de aprovação (pedido CI) */
       lancador: ['lanc.lancar', 'reidi.ver'],
       faturamento: ['fat.anexar', 'fat.ver']
     },
@@ -98,6 +101,7 @@ const PERM = (() => {
     if (/row-level security|permission denied|not authorized|unauthorized/i.test(m)) return 'Você não tem permissão para esta ação. Se o administrador acabou de liberar o acesso, saia e entre de novo.';
     if (/Permiss[aã]o desconhecida/i.test(m) && /dash\.fornecedores/.test(m)) return 'O banco ainda não conhece a permissão “Somente a aba Saída · Fornecedores”: execute supabase/dashboard-fornecedores.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /seg\./.test(m)) return 'O banco ainda não conhece as permissões de Seguros: execute supabase/seguros.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /docs\./.test(m)) return 'O banco ainda não conhece a permissão do Doc Assinados: execute supabase/docs-permissao.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /nd\.(mes|acumulado)/.test(m)) return 'O banco ainda não conhece as abas Mês e Acumulado do Controle N.D. e Aportes: execute supabase/nd-abas.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle N.D. e Aportes: execute supabase/nd-aportes.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (c == '42501' || /Sem permiss/i.test(m)) return m || 'Sem permissão.'; /* mensagens da função definir_permissoes já vêm em português */

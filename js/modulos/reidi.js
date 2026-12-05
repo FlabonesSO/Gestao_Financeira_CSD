@@ -147,7 +147,7 @@
   function head() {
     return `<div class="flex flex-wrap items-center gap-2"><div class="mr-auto"><h1 class="text-2xl font-bold leading-tight">REIDI</h1></div>
   ${B ? `<button class="btn adm" onclick="reidi.termo()">📝 Termo p/ assinatura</button>` : ''}
-  ${soAdm() && typeof docsBtn != 'undefined' ? docsBtn.html('reidi') : ''}
+  ${typeof docsBtn != 'undefined' ? docsBtn.html('reidi') : ''}
   <button class="btn2" data-perm="reidi.parametros" title="Documento nº, data de referência, horizonte e saldo (valem para todos)" onclick="reidi.parm()">⚙ Parâmetros</button>
   <button class="btn2" data-perm="lanc.lancar" title="Incluir, editar ou excluir as compras do REIDI" onclick="go('lanc')">📝 Lançar compras</button>
   <button class="btn2 adm" title="Pergunta o documento e a data prevista (De/Até) e baixa a planilha no modelo Projeção Mensal de Compras REIDI só com as compras desse período e com o saldo a pagar de cada uma (já descontados os pagamentos lançados)" onclick="reidi.exp()">⬇ Planilha (modelo)</button>
