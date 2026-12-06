@@ -5,6 +5,8 @@
    • O cálculo é todo de js/core/nd_calculo.js (NDC, em centavos, testado contra um cálculo independente); os dados são de js/core/nd_dados.js (NDD → Supabase, sempre por empresa); o Excel e o PDF são de js/core/nd_export.js (NDX).
    • Quem pode: nd.ver abre o módulo e o PDF da ND; as ABAS vêm de nd.mes (Mês) e nd.acumulado (Acumulado), marcadas pelo administrador em Usuários (pedido CF) · nd.lancar lança/edita NDs e pagamentos · nd.excluir exclui · nd.importar importa a planilha-mestre · SÓ O ADMINISTRADOR: aportes (chamado, depósito,
      compensação), simulador, Parâmetros (Consorciadas, participações, prazo, representantes) e exportações. O banco é quem barra de verdade (RLS); aqui só se mostra/esconde.
+   • Aprovação da diretoria (pedido CK · V70, supabase/nd-aprovacao.sql): a ND nasce "Aguardando Aprovação" e só o administrador aprova, ESCOLHENDO o documento assinado do Doc Assinados (categoria Controle N.D. e Aportes) — o banco
+     grava o vínculo com o documento e recusa aprovação sem ele. Vale para várias NDs de uma vez; mudar o valor da ND desfaz a aprovação; o documento em uso não pode ser excluído. Sem o SQL instalado, nada disso aparece e o status segue como antes.
    MÓDULO ISOLADO: usa de js/core: $, PERM, mo/closeMd/dlg (usuarios.js), aviso (main.js), NFV (nf_visualizador.js), NDC, NDD, NDX. */
 (() => {
   'use strict';
@@ -33,9 +35,9 @@
       pct: '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>', rel: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', banco: '<path d="M3 10 12 4l9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>' },
     TONS = { verde: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400', amarelo: 'bg-yellow-400/20 text-yellow-700 dark:text-yellow-300', laranja: 'bg-orange-500/15 text-orange-700 dark:text-orange-400', vermelho: 'bg-rose-500/15 text-rose-700 dark:text-rose-400',
       cinza: 'bg-slate-500/15 text-slate-600 dark:text-slate-300', azul: 'bg-sky-500/15 text-sky-700 dark:text-sky-300', ind: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' },
-    STATUS_TOM = { 'Paga': 'verde', 'Paga parcialmente': 'amarelo', 'A pagar': 'laranja', 'Compensada em aporte': 'azul', 'Previsto': 'cinza', 'Depositado': 'verde', 'Em atraso': 'vermelho' },
+    STATUS_TOM = { 'Paga': 'verde', 'Paga parcialmente': 'amarelo', 'Aguardando Aprovação': 'ind', 'A pagar': 'laranja', 'Compensada em aporte': 'azul', 'Previsto': 'cinza', 'Depositado': 'verde', 'Em atraso': 'vermelho' },
     chip = (t, tom, ic, extra) => `<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONS[tom]}" ${extra || ''}>${ic ? SV(IC[ic], 12) : ''}${t}</span>`,
-    chipSt = s => chip(s, STATUS_TOM[s], s == 'Em atraso' ? 'alerta' : null),
+    chipSt = s => chip(s, STATUS_TOM[s], s == 'Em atraso' ? 'alerta' : s == 'Aguardando Aprovação' ? 'rel' : null),
     kpi = (t, v, ic, tom, sub, dest, id) => `<div class="card py-4 min-w-0 flex flex-col justify-center ${dest ? 'ring-2 ring-orange-500/70 shadow-md shadow-orange-500/10' : ''}" data-kpi="${id || ''}"><div class="w-full" style="container-type:inline-size"><div class="flex items-center gap-2.5"><span class="shrink-0 w-10 h-10 rounded-xl grid place-items-center ${TONS[tom]}">${SV(IC[ic], 20)}</span><div class="min-w-0 break-words font-extrabold uppercase tracking-wide leading-tight text-slate-700 dark:text-slate-200" style="font-size:clamp(.74rem,6.4cqw,.98rem)">${t.replace(/NDs/g, '<span class="normal-case">NDs</span>')}</div></div><div class="font-bold mt-3 whitespace-nowrap tabular-nums leading-tight ${dest ? 'text-orange-600 dark:text-orange-400' : ''}" data-v style="font-size:clamp(.8rem,10.2cqw,1.6rem)">${v}</div>${sub ? `<div class="text-xs text-slate-500 dark:text-slate-400 mt-1">${sub}</div>` : ''}</div></div>`,
     criterio = (t, ic) => `<span class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300" data-criterio>${SV(IC[ic || 'cal'], 13)}${t}</span>`,
     bloco = (titulo, crit, corpo, id, ic) => `<section class="card" data-bloco="${id}"><div class="flex flex-wrap items-center justify-between gap-2 mb-4"><h2 class="font-extrabold tracking-wide text-[15px]">${titulo}</h2>${criterio(crit, ic)}</div>${corpo}</section>`,
@@ -134,7 +136,9 @@
     const FXA = NDC.prep(E).faixa, fx = d => chip(dias(d), d <= 30 ? 'verde' : d <= 60 ? 'amarelo' : 'vermelho', d > 60 ? 'alerta' : null, `data-faixa="${FXA(d)}"`),
       ab = tabela(['ND', 'Consorciada', 'Competência', 'Valor da ND', 'Saldo a pagar', 'Dias em aberto', 'Status'], r.abertas.length ? r.abertas.map(x => [ndLink(NDD.nd(x.id), x.num), esc(cod(x.cid)), mlong(x.comp), rs(x.v), `<b>${rs(x.saldo)}</b>`, fx(x.dias), chipSt(x.status)]) : [{ c: ['Nenhuma ND em aberto', '', '', '', '', '', ''], tr: 'text-slate-500' }], ['l', 'l', 'l', 'r', 'r', 'l', 'l'], 'abertas'),
       leg = `<div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2"><span>Dias em aberto (desde a emissão):</span>${chip('até 30', 'verde')}${chip('31 a 60', 'amarelo')}${chip('acima de 60', 'vermelho')}</div>`,
-      aberto = `<section class="card" data-bloco="abertas"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="font-extrabold tracking-wide text-[15px]">NDs EM ABERTO</h2>${criterio('da competência mais antiga para a mais nova', 'rel')}</div>${leg}${ab}</section>`;
+      nAw = NDD.APROV ? aguardandoAbertas().length : 0,   /* pedido CK: NDs aguardando a assinatura da diretoria (só o administrador vê o botão de aprovar) */
+      btnApv = adm() && nAw ? `<button type="button" class="btn2 !py-1 !px-2.5 text-xs adm" data-na="apv-abrir" title="Escolha o documento assinado e marque as NDs que ele aprova">✔ Aprovar NDs · ${nAw} aguardando</button>` : '',
+      aberto = `<section class="card" data-bloco="abertas"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="font-extrabold tracking-wide text-[15px]">NDs EM ABERTO</h2><div class="flex flex-wrap items-center gap-2">${btnApv}${criterio('da competência mais antiga para a mais nova', 'rel')}</div></div>${leg}${ab}</section>`;
     /* aportes ao CSD: por guia (por data do depósito) */
     let ap; if (r.aportes.length) {
       const lin2 = []; r.aportes.forEach(a => {
@@ -205,7 +209,7 @@
   const ACOES = {
     aba: b => { if (!abaOk(b.dataset.aba)) return; TAB = b.dataset.aba; filtros(); painel() },
     exp: b => { const m = b.dataset.m; ABRE.has(m) ? ABRE.delete(m) : ABRE.add(m); painel() },
-    'nd-ver': b => ndVer(b.dataset.id), dep: b => apDep(NDD.PCS.find(q => q.id == b.dataset.id)),
+    'nd-ver': b => ndVer(b.dataset.id), 'apv-abrir': b => apvAbrir(b.dataset.id || ''), dep: b => apDep(NDD.PCS.find(q => q.id == b.dataset.id)),
     'pag-ed': b => formPag(b.dataset.id, ''), 'pag-ex': b => ACTMOD['pag-ex'](b.dataset.id, 'lista'),
     'mes-ir': b => { MS = b.dataset.m; filtros(); painel() }, 'abertas-ir': () => { if (!abaOk('acum')) return; TAB = 'acum'; filtros(); painel() },
     'novo-nd': () => formND(null), 'novo-pag': () => formPag(null, ''), aportes: () => apLista(), importar: () => impAbrir(), params: () => parAbrir(), sim: () => simAbrir(),
@@ -242,7 +246,8 @@
     modal(`<div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="text-lg font-bold">ND ${esc(n.num)} · ${esc(cod(n.cid))}</h2>${chipSt(s.st)}</div>
       <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm mb-4" data-nd-detalhe>${campo('Competência', mlong(n.comp))}${campo('Data de emissão', dmy(n.emi))}${campo('Natureza', esc(n.nat))}${campo('Valor da ND', rs(n.v))}${campo('Pago', rs(s.pago))}${campo('Compensado em aporte', rs(s.comp))}${campo('Saldo a pagar', `<b>${rs(s.saldo)}</b>`)}${campo('Data prevista de pagamento', dmy(n.prev))}${campo('Dias desde a emissão', s.saldo > 0 ? dias(s.dias) : '—')}</dl>
       ${n.desc ? `<p class="text-sm mb-4"><span class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Descrição</span><br>${esc(n.desc)}</p>` : ''}
-      <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Pagamentos</h3>${pagL}${cpL ? `<h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1 mt-4">Compensação em aporte</h3>${cpL}` : ''}
+      ${apvBloco(n, s)}
+      <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1 ${n.apv === undefined ? '' : 'mt-4'}">Pagamentos</h3>${pagL}${cpL ? `<h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1 mt-4">Compensação em aporte</h3>${cpL}` : ''}
       <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1 mt-4">PDF da ND</h3>${arq}
       <p class="mt-4 text-xs text-slate-500" data-lancado>Lançado por ${esc(n.cn) || '—'} em ${dh(n.ce)}${n.orig == 'importacao' ? ' (importação)' : ''}${n.an && n.ae != n.ce ? ` · alterado por ${esc(n.an)} em ${dh(n.ae)}` : ''}</p>
       <div class="${RODA}"><button type="button" class="btn2 text-rose-600" data-perm="nd.excluir" onclick="ndAcao('nd-ex','${id}')">Excluir ND</button><button type="button" class="btn2" data-perm="nd.lancar" onclick="ndAcao('nd-ed','${id}')">Editar</button>${s.saldo > 0 ? `<button type="button" class="btn2" data-perm="nd.lancar" onclick="ndAcao('pag-novo','${id}')">＋ Pagamento</button>` : ''}<button type="button" class="btn" onclick="closeMd()">Fechar</button></div>`, '48rem')
@@ -263,6 +268,85 @@
   };
   ACTMOD['pag-ex'] = (id, origem) => { const p = NDD.PAGS.find(x => x.id == id); if (!p) return; const n = NDD.nd(p.nd); dlg('Excluir o pagamento?', 'Pagamento de ' + esc(brl(p.v)) + ' em ' + dmy(p.data) + ' da ND ' + esc(n ? n.num : '') + (n ? ' (' + esc(cod(n.cid)) + ')' : '') + '. A ND volta a ter esse saldo a pagar. A exclusão fica na Auditoria.', async () => { try { await NDD.excluirPag(id); toast('Pagamento excluído.'); if (n && origem != 'lista') ndVer(n.id) } catch (e) { toast(e.message, 1) } }) };
 
+  /* ---------- ND: aprovação da diretoria (pedido CK · supabase/nd-aprovacao.sql) ---------- */
+  /* a fila de aprovação = NDs sem aprovação que ainda têm saldo a pagar (as já quitadas ou compensadas são históricas e não entram na fila; dá para aprovar uma delas pela janela dela) */
+  const aguardandoAbertas = () => { const X = NDC.prep(NDD.estado()); return NDD.aguardando().filter(n => { const e = X.ndById.get(n.id); return e && X.saldo(e) > 0 }) };
+  const podeDocs = () => typeof PERM != 'undefined' ? PERM.tem('docs.ver') : adm(),
+    docsNd = () => (typeof DOCA != 'undefined' ? DOCA.L : []).filter(d => d.cat == 'controle_aportes' && !d.legado),
+    usoDoc = id => NDD.NOTAS.filter(n => n.apvDoc == id).map(n => n.num),
+    TXTDOC = { rotulo: 'Documento assinado', carregando: 'Carregando o documento…', falhaAbrir: 'Não foi possível abrir o documento', falhaBaixar: 'Não consegui baixar o documento', falhaCarregar: 'Não consegui carregar o documento' },
+    H3 = 'text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1',
+    abrirDoc = d => NFV.abrirArquivo({ titulo: d.nome, sub: ['Controle N.D. e Aportes', d.ref ? 'Ref.: ' + d.ref : '', 'Anexado' + (d.por ? ' por ' + d.por : '') + (d.em ? ' em ' + dh(d.em) : '')].filter(Boolean).join(' · '), nome: d.nome, tipo: d.tipo, obter: () => DOCA.blob(d), baixar: () => DOCA.baixar(d), rotulo: TXTDOC.rotulo, t: TXTDOC });
+  /* bloco da janela da ND: aguardando (com o botão de aprovar para o administrador) ou aprovada (com o documento e o botão de desfazer) */
+  function apvBloco(n, s) {
+    if (n.apv === undefined) return adm() ? `<p class="mt-4 text-xs text-amber-700 dark:text-amber-400" data-apv="falta">Aprovação da diretoria: ainda não instalada no banco. Execute supabase/nd-aprovacao.sql no Supabase.</p>` : '';
+    const T = `<h3 class="${H3} mt-4">Aprovação da diretoria</h3>`;
+    if (!n.apv) return `${T}<div class="flex flex-wrap items-center gap-2 text-sm" data-apv="aguardando">${chip('Aguardando Aprovação', 'ind', 'rel')}<span class="text-slate-600 dark:text-slate-300">${s.pago + s.comp > 0 ? 'Sem aprovação registrada (a ND já tem pagamento ou compensação).' : 'Aguardando a assinatura da diretoria.'}</span>${adm() ? `<button type="button" class="btn2 !py-1 !px-2 text-xs" data-apv-btn="aprovar" onclick="ndAcao('apv-abrir','${n.id}')">✔ Aprovar esta ND…</button>` : ''}</div>`;
+    return `${T}<div class="text-sm space-y-1" data-apv="aprovada"><p>✔ <b>Aprovada pela diretoria</b>${n.apvEm ? ' em ' + dh(n.apvEm) : ''}${n.apvPor ? ' · registrado por ' + esc(n.apvPor) : ''}</p><p class="text-slate-600 dark:text-slate-300">Documento assinado: <b data-apv-doc>${esc(n.apvNome) || '—'}</b></p>
+      <div class="flex flex-wrap gap-2 pt-1">${podeDocs() ? `<button type="button" class="btn2 !py-1 !px-2 text-xs" data-apv-btn="abrir" onclick="ndAcao('apv-doc-ver','${n.id}')">👁 Abrir o documento</button>` : ''}${adm() ? `<button type="button" class="btn2 !py-1 !px-2 text-xs text-rose-600" data-apv-btn="desfazer" onclick="ndAcao('apv-desfazer','${n.id}')">Desfazer a aprovação</button>` : ''}</div></div>`
+  }
+  let APV = null;   /* { sel: ids marcados · modo: 'lista' | 'novo' · docNovo: id do documento acabado de anexar } */
+  async function apvAbrir(id) {
+    if (!adm()) return;
+    if (!NDD.APROV) return dlg('Aprovação ainda não instalada', 'Execute supabase/nd-aprovacao.sql no Supabase e atualize a página.', null);
+    if (!id && !aguardandoAbertas().length) return dlg('Nenhuma ND aguardando aprovação', 'Todas as NDs em aberto já estão aprovadas.', null);
+    APV = { sel: new Set(id ? [id] : []), modo: '', docNovo: '' };
+    modal(`<h2 class="text-lg font-bold mb-2">Aprovar NDs</h2><p class="text-sm text-slate-500" data-apv-carregando>Carregando os documentos assinados…</p>`);
+    try { if (typeof DOCA == 'undefined') throw new Error('O Doc Assinados não está disponível.'); await DOCA.carregar() }
+    catch (e) { return modal(`<h2 class="text-lg font-bold mb-2">Aprovar NDs</h2><p class="text-sm text-rose-600 dark:text-rose-400" data-apv-erro>⚠ ${esc((e && e.message) || e)}</p><div class="${RODA}"><button type="button" class="btn" onclick="closeMd()">Fechar</button></div>`) }
+    apvDesenha()
+  }
+  const apvLeSel = () => { if (APV) APV.sel = new Set([...document.querySelectorAll('#md [data-apv-nd]:checked')].map(x => x.value)) };
+  function apvDesenha() {
+    const fila = aguardandoAbertas(), aw = NDD.aguardando().filter(n => APV.sel.has(n.id) || fila.some(x => x.id == n.id)), ds = docsNd(), modo = APV.modo || (ds.length ? 'lista' : 'novo');   /* a ND aberta pela janela dela entra mesmo já quitada */
+    const op = ds.map(d => { const u = usoDoc(d.id); return `<option value="${d.id}" ${d.id == APV.docNovo ? 'selected' : ''}>${esc(d.nome)}${d.ref ? ' · Ref.: ' + esc(d.ref) : ''} · anexado em ${dmy(String(d.em).slice(0, 10))}${u.length ? ' · já aprova: ' + esc(u.join(', ')) : ''}</option>` }).join('');
+    const linhas = aw.map(n => `<label class="flex items-center gap-2 py-1 text-sm cursor-pointer"><input type="checkbox" data-apv-nd value="${n.id}" ${APV.sel.has(n.id) ? 'checked' : ''}><span class="font-semibold">${esc(n.num)}</span><span class="text-slate-500 dark:text-slate-400">${esc(cod(n.cid))} · ${mlong(n.comp)}</span><span class="ml-auto tabular-nums">${rs(n.v)}</span></label>`).join('');
+    modal(`<h2 class="text-lg font-bold mb-1">Aprovar NDs · aprovação da diretoria</h2>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mb-3">A aprovação só vale com o <b>documento assinado</b>. Escolha o documento e marque as NDs que ele aprova: o sistema guarda o vínculo, e o documento não poderá ser excluído enquanto houver ND aprovada com ele.</p>
+      <h3 class="${H3}">1. Documento assinado</h3>
+      <div class="flex flex-wrap gap-4 text-sm mb-2"><label class="inline-flex items-center gap-1.5"><input type="radio" name="ap-modo" value="lista" ${modo == 'lista' ? 'checked' : ''} ${ds.length ? '' : 'disabled'} onchange="ndAcao('apv-modo')"> Já está no Doc Assinados${ds.length ? '' : ' (nenhum ainda)'}</label><label class="inline-flex items-center gap-1.5"><input type="radio" name="ap-modo" value="novo" ${modo == 'novo' ? 'checked' : ''} onchange="ndAcao('apv-modo')"> Anexar um documento novo agora</label></div>
+      <div id="ap-b-lista" class="${modo == 'lista' ? '' : 'hidden'}"><div class="flex flex-wrap items-center gap-2"><select id="ap-doc" class="${inp} flex-1 min-w-[16rem]" onchange="ndAcao('apv-modo')"><option value="">Escolha o documento…</option>${op}</select><button type="button" id="ap-ver" class="btn2 !py-1 !px-2 text-xs" onclick="ndAcao('apv-ver')" ${APV.docNovo ? '' : 'disabled'}>👁 Conferir o documento</button></div><p class="text-xs text-slate-500 mt-1">Confira o documento antes de aprovar: só aparecem os da categoria Controle N.D. e Aportes.</p></div>
+      <div id="ap-b-novo" class="${modo == 'novo' ? '' : 'hidden'}"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="${lbl}">Arquivo assinado (PDF, PNG, JPG ou WEBP · até 10 MB)<input id="ap-arq" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" class="${inp}"></label><label class="${lbl}">Referência (opcional)<input id="ap-ref" class="${inp}" maxlength="${DOCA.REFMAX}" placeholder="Em branco: número das NDs marcadas" autocomplete="off"></label></div><p class="text-xs text-slate-500 mt-1">O arquivo também fica no relatório Doc Assinados, na categoria Controle N.D. e Aportes.</p></div>
+      <h3 class="${H3} mt-4">2. NDs que este documento aprova</h3>
+      <div class="flex items-center gap-3 text-xs mb-1"><button type="button" class="underline" onclick="ndAcao('apv-todas')">Marcar todas</button><button type="button" class="underline" onclick="ndAcao('apv-limpar')">Limpar</button><span class="text-slate-500 dark:text-slate-400">${aw.length} aguardando aprovação</span></div>
+      <div class="max-h-64 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1" data-apv-lista>${linhas}</div>
+      <p id="ap-er" role="alert" class="hidden mt-3 text-sm text-rose-600 dark:text-rose-400"></p>
+      <div class="${RODA}"><button type="button" class="btn2" onclick="closeMd()">Cancelar</button><button type="button" id="ap-ok" class="btn" onclick="ndAcao('apv-ok')">✔ Aprovar as NDs marcadas</button></div>`, '44rem')
+  }
+  ACTMOD['apv-abrir'] = id => apvAbrir(id || '');
+  ACTMOD['apv-modo'] = () => { const m = (document.querySelector('input[name="ap-modo"]:checked') || {}).value || 'lista'; el('ap-b-lista').classList.toggle('hidden', m != 'lista'); el('ap-b-novo').classList.toggle('hidden', m != 'novo'); const v = el('ap-ver'); if (v) v.disabled = !g('ap-doc') };
+  ACTMOD['apv-todas'] = () => document.querySelectorAll('#md [data-apv-nd]').forEach(x => { x.checked = true });
+  ACTMOD['apv-limpar'] = () => document.querySelectorAll('#md [data-apv-nd]').forEach(x => { x.checked = false });
+  ACTMOD['apv-ver'] = () => { const d = docsNd().find(x => x.id == g('ap-doc')); if (d) abrirDoc(d) };
+  ACTMOD['apv-doc-ver'] = async id => {
+    const n = NDD.nd(id); if (!n || !n.apvDoc) return;
+    try { if (typeof DOCA == 'undefined') throw new Error('O Doc Assinados não está disponível.'); if (!DOCA.ok) await DOCA.carregar(); const d = DOCA.L.find(x => x.id == n.apvDoc && !x.legado); if (!d) throw new Error('Não encontrei o documento no Doc Assinados (ou você não tem permissão para vê-lo).'); abrirDoc(d) }
+    catch (e) { toast((e && e.message) || String(e), 1) }
+  };
+  ACTMOD['apv-ok'] = async () => {
+    apvLeSel(); const ids = [...APV.sel], modo = (document.querySelector('input[name="ap-modo"]:checked') || {}).value || 'lista', b = el('ap-ok'); b.disabled = true; el('ap-er').classList.add('hidden');
+    let novo = null;
+    try {
+      if (!ids.length) throw new Error('Marque pelo menos uma ND que este documento aprova.');
+      let doc = '';
+      if (modo == 'lista') { doc = g('ap-doc'); if (!doc) throw new Error('Escolha o documento assinado na lista (ou anexe um novo).') }
+      else {
+        const f = el('ap-arq') && el('ap-arq').files[0]; if (!f) throw new Error('Escolha o arquivo do documento assinado.');
+        const num = ids.map(i => (NDD.nd(i) || {}).num).filter(Boolean), auto = ('ND ' + num.join(', ')).slice(0, DOCA.REFMAX);
+        novo = await DOCA.anexar(f, 'controle_aportes', g('ap-ref').trim() || auto); doc = novo.id
+      }
+      const q = await NDD.aprovar(ids, doc); closeMd(); toast(q == 1 ? 'ND aprovada.' : q + ' NDs aprovadas.'); if (q == 1 && NDD.nd(ids[0])) ndVer(ids[0])
+    } catch (e) {
+      if (novo) { APV.docNovo = novo.id; APV.modo = 'lista'; apvLeSel(); apvDesenha(); erroEm('ap-er', new Error('O documento foi anexado ao Doc Assinados, mas a aprovação não foi gravada: ' + ((e && e.message) || e) + ' Ele já está escolhido na lista: ajuste o que for preciso e aprove de novo.')); return }
+      erroEm('ap-er', e); b.disabled = false
+    }
+  };
+  ACTMOD['apv-desfazer'] = id => {
+    const n = NDD.nd(id); if (!n) return;
+    dlg('Desfazer a aprovação da ND ' + esc(n.num) + '?', 'A ND volta a “Aguardando Aprovação”. O documento assinado continua no Doc Assinados (e poderá ser excluído se nenhuma outra ND depender dele). Fica na Auditoria.',
+      async () => { try { await NDD.desaprovar(id); toast('Aprovação desfeita: a ND voltou a aguardar aprovação.'); if (NDD.nd(id)) ndVer(id) } catch (e) { toast(e.message, 1); if (NDD.nd(id)) ndVer(id) } })
+  };
+
   /* ---------- ND: lançar / editar ---------- */
   function formND(id) {
     const n = id ? NDD.nd(id) : null, ed = !!n, v = n || { cid: (FC || (NDD.CONS.find(c => c.ativa) || {}).id) || '', num: '', emi: NDD.hoje(), comp: mesAtual(), nat: '', desc: '', v: 0, prev: '' };
@@ -278,13 +362,14 @@
         <label class="${lbl}">Data prevista de pagamento<input id="nf-prev" type="date" class="${inp}" value="${v.prev || ''}"></label>
         <label class="${lbl}">PDF da ND (até 10 MB)<input id="nf-arq" type="file" accept="application/pdf,.pdf" class="${inp}"></label>
         <label class="${lbl} sm:col-span-2">Descrição<textarea id="nf-desc" rows="2" maxlength="300" class="${inp}">${esc(v.desc)}</textarea></label></div>
+      ${ed && n.apv === true ? `<p class="text-xs mt-2 rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-300 px-3 py-2" data-apv-aviso>Esta ND está <b>aprovada pela diretoria</b>. Se você mudar o <b>valor</b>, a aprovação é desfeita (a assinatura vale para o valor atual) e será preciso aprovar de novo com o documento.</p>` : ''}
       ${arq}${ed ? `<p class="text-xs text-slate-500 mt-2">Lançado por ${esc(n.cn) || '—'} em ${dh(n.ce)}</p>` : '<p class="text-xs text-slate-500 mt-2">O “Lançado por” (seu nome, data e hora) é gravado automaticamente pelo sistema.</p>'}
       <p id="nf-er" role="alert" class="hidden mt-3 text-sm text-rose-600 dark:text-rose-400"></p>
       <div class="${RODA}"><button type="button" class="btn2" onclick="closeMd()">Cancelar</button><button type="button" id="nf-ok" class="btn" onclick="ndAcao('nd-salvar','${id || ''}')">Salvar</button></div>`, '44rem')
   }
   ACTMOD['nd-salvar'] = async id => {
     const f = el('nf-arq') && el('nf-arq').files[0], x = { cid: g('nf-cid'), num: g('nf-num'), emi: g('nf-emi'), comp: g('nf-comp'), nat: g('nf-nat'), desc: g('nf-desc'), v: NDD.num(g('nf-v')), prev: g('nf-prev'), file: f || null, remover: ck('nd-arq-rem') && !f };
-    const b = el('nf-ok'); b.disabled = true; try { const r = await NDD.salvarND(id || null, x); closeMd(); const nn = NDD.nd(r.id), fora = !id && nn && TAB == 'mes' && NDC.mesIni(nn.comp) != NDC.mesIni(MS);   /* só ao LANÇAR: a ND nova pode estar em outro mês que não o da tela */ toast((id ? 'ND atualizada.' : 'ND lançada.') + (fora ? ' Competência ' + mlong(nn.comp) + ': ela aparece no relatório Mês quando esse mês é escolhido.' : '')); ndVer(r.id) } catch (e) { erroEm('nf-er', e); b.disabled = false }
+    const b = el('nf-ok'), tinha = id && (NDD.nd(id) || {}).apv === true; b.disabled = true; try { const r = await NDD.salvarND(id || null, x); closeMd(); const nn = NDD.nd(r.id), fora = !id && nn && TAB == 'mes' && NDC.mesIni(nn.comp) != NDC.mesIni(MS), desfez = tinha && nn && nn.apv === false;   /* só ao LANÇAR: a ND nova pode estar em outro mês que não o da tela */ toast((id ? 'ND atualizada.' : 'ND lançada.') + (fora ? ' Competência ' + mlong(nn.comp) + ': ela aparece no relatório Mês quando esse mês é escolhido.' : '') + (desfez ? ' O valor mudou: a aprovação da diretoria foi desfeita (a ND volta a “Aguardando Aprovação”).' : '')); ndVer(r.id) } catch (e) { erroEm('nf-er', e); b.disabled = false }
   };
   /* ---------- pagamento: registrar / editar ---------- */
   function formPag(id, ndId) {

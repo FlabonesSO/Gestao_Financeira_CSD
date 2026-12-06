@@ -5,8 +5,8 @@
      • DATA DO PAGAMENTO = o dia em que o dinheiro saiu do caixa (pag.data). Define "pagamentos do mês" e "pago" na evolução.
    Uma ND de SETEMBRO paga em DEZEMBRO conta como emitida em setembro e como paga em dezembro; na competência de setembro ela já aparece como PAGA (o pagamento é de qualquer data).
    A compensação em aporte (NPO 4.1.3) só baixa a ND na DATA DO DEPÓSITO do aporte; antes disso a ND segue com o saldo.
-   Estado E = { cons:[{id,cod,part,ordem,ativa}], nds:[{id,cid,num,emi,comp,nat,v,prev}], pags:[{id,nd,data,v}], aps:[{id,guia,ch,prev,tot,pcs:[{id,cid,part,previsto,nd,comp,dep,ddep}]}], par:{ini,dias}, hoje }
-   (part = percentual com 2 casas · nd = id da ND · cid = id da Consorciada · previsto/comp/dep/v/tot em centavos). */
+   Estado E = { cons:[{id,cod,part,ordem,ativa}], nds:[{id,cid,num,emi,comp,nat,v,prev,apv}], pags:[{id,nd,data,v}], aps:[{id,guia,ch,prev,tot,pcs:[{id,cid,part,previsto,nd,comp,dep,ddep}]}], par:{ini,dias}, hoje }
+   (apv = aprovação da diretoria: true aprovada · false aguardando · ausente = recurso não instalado no banco · part = percentual com 2 casas · nd = id da ND · cid = id da Consorciada · previsto/comp/dep/v/tot em centavos). */
 const NDC = (() => {
   'use strict';
   const ISO = /^\d{4}-\d{2}-\d{2}$/,
@@ -43,8 +43,9 @@ const NDC = (() => {
     const R = {
       E, pcs, ndById, pago: n => pago.get(n.id) || 0, comp: n => comp.get(n.id) || 0, ult: n => ult.get(n.id) || '',
       saldo: n => n.v - (pago.get(n.id) || 0) - (comp.get(n.id) || 0),
-      /* "Compensada em aporte" quando o saldo zerou e há compensação · "Paga" zerou só com pagamento · "Paga parcialmente" · "A pagar" (nada pago nem compensado) */
-      status: n => { const p = pago.get(n.id) || 0, c = comp.get(n.id) || 0, s = n.v - p - c; return s == 0 && c > 0 ? 'Compensada em aporte' : s == 0 ? 'Paga' : p + c > 0 ? 'Paga parcialmente' : 'A pagar' },
+      /* "Compensada em aporte" quando o saldo zerou e há compensação · "Paga" zerou só com pagamento · "Paga parcialmente" · e, com nada pago nem compensado:
+         "Aguardando Aprovação" (n.apv === false: a diretoria ainda não assinou) ou "A pagar" (aprovada — ou n.apv indefinido: banco sem o nd-aprovacao.sql, o site se comporta como antes) */
+      status: n => { const p = pago.get(n.id) || 0, c = comp.get(n.id) || 0, s = n.v - p - c; return s == 0 && c > 0 ? 'Compensada em aporte' : s == 0 ? 'Paga' : p + c > 0 ? 'Paga parcialmente' : n.apv === false ? 'Aguardando Aprovação' : 'A pagar' },
       dias: n => diasEntre(n.emi, E.hoje),
       faixa: d => d <= 30 ? 'ate30' : d <= 60 ? '31a60' : 'mais60',
       /* aporte: Depositado (depositou ao menos o que faltava depois da compensação) · Em atraso (passou o prazo em dias úteis da data prevista) · Previsto */

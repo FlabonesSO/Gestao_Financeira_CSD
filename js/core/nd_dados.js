@@ -4,6 +4,7 @@
    • Valores em CENTAVOS INTEIROS dentro do navegador (js/core/nd_calculo.js, NDC); em REAIS (2 casas) só na ida e na volta do banco.
    • Quem pode (permissões por usuário): nd.ver vê tudo e exporta · nd.lancar lança/edita NDs e pagamentos e anexa o PDF · nd.excluir exclui NDs, pagamentos e PDFs · nd.importar importa a planilha-mestre ·
      aportes (chamado, depósitos, compensações), Parâmetros (Consorciadas e participações, prazo, representantes) e o simulador: só o administrador.
+   • Aprovação da diretoria (supabase/nd-aprovacao.sql, V70): cada ND nasce "Aguardando Aprovação"; o administrador aprova escolhendo o documento assinado do Doc Assinados (funções nd_aprovar / nd_desaprovar; mudar o valor desfaz).
    • Gravações em várias linhas (participações, chamado de aporte, importação) passam por funções do banco que valem tudo-ou-nada (nd_definir_participacoes, nd_criar_aporte, nd_alterar_aporte, nd_importar).
    • Nenhuma chave secreta aqui: o navegador usa só a chave pública (anon) de js/core/config.js; a segurança é toda das políticas (RLS) do banco.
    Depende de supabase.js (sb_), app.js (saveAs, N) e js/core/nd_calculo.js (NDC). */
@@ -11,6 +12,7 @@ const NDD = {
   BK: 'nd-anexos', MAXB: 10 * 1024 * 1024, PG: 1000,
   NAT: ['Pessoal', 'Material', 'Equipamento/Locação', 'Administrativa', 'Outras'],
   EMPS: [], emp: '', EMPRESA: null, CONS: [], PAR: null, NOTAS: [], PAGS: [], APS: [], PCS: [], REPS: [],
+  APROV: false,   /* o banco já tem as colunas de aprovação (supabase/nd-aprovacao.sql)? Descoberto ao carregar as NDs */
   ok: false, falta: false, erro: '', ouv: [], _ch: null, _chEmp: '', _busy: false, _again: false, _t: 0, HOJE: '',
   cli() { return typeof sb_ != 'undefined' && sb_ ? sb_ : null },
   on(fn) { this.ouv.push(fn) },
@@ -100,7 +102,7 @@ const NDD = {
       if (emp != this.emp) return false;   /* a empresa mudou no meio da consulta: descarta */
       this.CONS = (a.data || []).map(r => ({ id: r.id, cod: String(r.codigo || '').trim(), nome: r.nome || '', part: +r.participacao || 0, ordem: +r.ordem || 0, ativa: r.ativa !== false }));
       this.PAR = b.data ? { ini: this.d10(b.data.inicio_contrato), dias: b.data.dias_uteis_atraso == null ? 2 : +b.data.dias_uteis_atraso, em: b.data.atualizado_em || '', por: b.data.atualizado_por_nome || '' } : { ini: '', dias: 2, em: '', por: '' };
-      this.NOTAS = (n.data || []).map(r => this.deND(r)); this.PAGS = (p.data || []).map(r => ({ id: r.id, nd: r.nd_id, data: this.d10(r.data_pagamento), v: this.c(r.valor), obs: r.obs || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', orig: r.origem || 'manual' }));
+      this.NOTAS = (n.data || []).map(r => this.deND(r)); if (this.NOTAS.length) this.APROV = this.NOTAS.some(x => x.apv !== undefined); this.PAGS = (p.data || []).map(r => ({ id: r.id, nd: r.nd_id, data: this.d10(r.data_pagamento), v: this.c(r.valor), obs: r.obs || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', orig: r.origem || 'manual' }));
       this.APS = (ap.data || []).map(r => ({ id: r.id, guia: r.guia, ch: this.d10(r.data_chamado), prev: this.d10(r.data_prevista), tot: this.c(r.valor_total), obs: r.obs || '', cn: r.criado_por_nome || '', ce: r.criado_em || '' }));
       this.PCS = (pc.data || []).map(r => ({ id: r.id, ap: r.aporte_id, cid: r.consorciada_id, part: +r.participacao || 0, previsto: this.c(r.valor_previsto), nd: r.nd_id || '', comp: this.c(r.valor_compensado), dep: this.c(r.valor_depositado), ddep: this.d10(r.data_deposito) }));
       const oc = id => (this.CONS.find(c => c.id == id) || {}).ordem || 0; this.PCS.sort((x, y) => oc(x.cid) - oc(y.cid));   /* as partes de cada aporte sempre na ordem do cadastro das Consorciadas (a ordenação é estável) */
@@ -113,6 +115,8 @@ const NDD = {
     return { id: r.id, cid: r.consorciada_id, num: String(r.numero || '').trim(), emi: this.d10(r.data_emissao), comp: this.d10(r.competencia), nat: r.natureza, desc: r.descricao || '', v: this.c(r.valor), prev: this.d10(r.data_prevista),
       path: r.arquivo_path || '', anome: r.arquivo_nome || '', abytes: +r.arquivo_bytes || 0, aem: r.arquivo_em || '', apor: r.arquivo_por_nome || '',
       ant: h.filter(x => x && x.path).map(x => ({ path: x.path, nome: x.nome || 'nd.pdf', bytes: +x.bytes || 0, em: x.anexado_em || '', por: x.anexado_por || '', sub: x.substituido_por || '', sem: x.substituido_em || '' })),
+      /* aprovação da diretoria: apv true (aprovada) · false (aguardando) · undefined (o banco ainda não tem as colunas: nd-aprovacao.sql não rodado) */
+      apv: 'aprovada_em' in r ? !!r.aprovada_em : undefined, apvEm: r.aprovada_em || '', apvPor: r.aprovada_por_nome || '', apvDoc: r.aprovacao_doc_id || '', apvNome: r.aprovacao_doc_nome || '',
       cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', orig: r.origem || 'manual' }
   },
   /* atualização em tempo real: outro usuário lançou/alterou algo desta empresa → recarrega (o RLS decide o que chega). Um canal só, refeito quando a empresa muda */
@@ -130,7 +134,7 @@ const NDD = {
     const usadas = new Set([...this.NOTAS.map(n => n.cid), ...this.PCS.map(q => q.cid)]);
     return {
       cons: this.CONS.filter(c => c.ativa || usadas.has(c.id)).map(c => ({ id: c.id, cod: c.cod, part: c.part, ordem: c.ordem, ativa: c.ativa })),
-      nds: this.NOTAS.map(n => ({ id: n.id, cid: n.cid, num: n.num, emi: n.emi, comp: n.comp, nat: n.nat, v: n.v, prev: n.prev })),
+      nds: this.NOTAS.map(n => ({ id: n.id, cid: n.cid, num: n.num, emi: n.emi, comp: n.comp, nat: n.nat, v: n.v, prev: n.prev, apv: n.apv })),
       pags: this.PAGS.map(p => ({ id: p.id, nd: p.nd, data: p.data, v: p.v })),
       aps: this.APS.map(a => ({ id: a.id, guia: a.guia, ch: a.ch, prev: a.prev, tot: a.tot, pcs: this.PCS.filter(q => q.ap == a.id).map(q => ({ id: q.id, cid: q.cid, part: q.part, previsto: q.previsto, nd: q.nd, comp: q.comp, dep: q.dep, ddep: q.ddep })) })),
       par: { ini: (this.PAR || {}).ini || '', dias: this.PAR && this.PAR.dias != null ? this.PAR.dias : 2 }, hoje: this.hoje()
@@ -229,6 +233,31 @@ const NDD = {
     if (!r2.data || !r2.data.length) { await this.carregar().catch(() => { }); throw new Error((n ? 'Os ' + n + ' pagamento(s) foram excluídos, mas a ND não: ' : 'Não excluí: ') + 'a ND já tinha sido excluída ou você não tem permissão para excluir.') }
     await this.limpar([a.path, ...a.ant.map(h => h.path)]); await this.carregar()
   },
+  /* ---------- aprovação da diretoria (supabase/nd-aprovacao.sql) ----------
+     Aprovar = escolher o DOCUMENTO ASSINADO que já está no Doc Assinados (categoria Controle N.D. e Aportes): o banco grava o vínculo com o documento (não um texto) e recusa aprovação sem ele.
+     Só o administrador aprova e desfaz (o banco confere). Várias NDs com o mesmo documento: tudo ou nada. */
+  msgApv(e) {
+    const m = String((e && (e.message || e.error_description || e.error)) || e || ''), cd = String((e && (e.code || e.statusCode)) || '');
+    if (/PGRST202|42883|could not find the function|does not exist/i.test(m + ' ' + cd) && /nd_(des)?aprovar/i.test(m)) return 'A aprovação das NDs ainda não foi instalada no banco: execute supabase/nd-aprovacao.sql no Supabase.';
+    return this.msg(e)
+  },
+  async aprovar(ids, doc) {
+    ids = [...new Set([].concat(ids || []).filter(Boolean))];
+    if (!ids.length) throw new Error('Escolha pelo menos uma ND para aprovar.');
+    if (!doc) throw new Error('Escolha o documento assinado que comprova a aprovação.');
+    for (const id of ids) { const n = this.nd(id); if (!n) throw new Error('ND não encontrada. Atualize a tela.'); if (n.apv === true) throw new Error('A ND ' + n.num + ' já está aprovada.') }
+    const c = this.cli(); if (!c) throw new Error('Supabase não configurado');
+    const r = await c.rpc('nd_aprovar', { p_empresa: this.emp, p_doc: doc, p_nds: ids }); if (r.error) { await this.carregar().catch(() => { }); throw new Error(this.msgApv(r.error)) }
+    await this.carregar(); return +r.data || ids.length
+  },
+  async desaprovar(id) {
+    const n = this.nd(id); if (!n) throw new Error('ND não encontrada. Atualize a tela.');
+    const c = this.cli(); if (!c) throw new Error('Supabase não configurado');
+    const r = await c.rpc('nd_desaprovar', { p_empresa: this.emp, p_nd: id }); if (r.error) { await this.carregar().catch(() => { }); throw new Error(this.msgApv(r.error)) }
+    await this.carregar()
+  },
+  /* NDs aguardando aprovação, da competência mais antiga para a mais nova (só existe com o nd-aprovacao.sql instalado) */
+  aguardando() { return this.NOTAS.filter(n => n.apv === false).sort((a, b) => a.comp < b.comp ? -1 : a.comp > b.comp ? 1 : a.num.localeCompare(b.num, 'pt-BR', { numeric: true })) },
   /* ---------- pagamentos ---------- */
   camposPag(x) { return { data_pagamento: x.data, valor: Math.round(x.v * 100) / 100, obs: String(x.obs || '').trim() } },
   async registrarPag(x) {
