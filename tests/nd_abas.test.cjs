@@ -138,3 +138,28 @@ test('CF · tela: sem nenhuma aba (registro estranho) a pessoa vê o aviso e nen
   assert.match(T.painel, /data-estado="sem-aba"/); assert.match(T.painel, /Peça ao administrador para marcá-las em Usuários/); assert.equal(T.els['nd-filtros'].className, 'hidden'); assert.doesNotMatch(T.painel, /data-aba-ativa/);
   assert.deepEqual(T.abas, []);
 });
+
+/* ---------- pedido CJ (V69): menos poluição na tela do Controle N.D. e Aportes ---------- */
+test('CJ · tela: sem a legenda "padrão: do início do contrato (Parâmetros) até hoje" (o período padrão continua o mesmo) e sem o card "Prazo médio de pagamento"', () => {
+  const T = tela(['nd.ver', 'nd.mes', 'nd.acumulado']); T.nd._set({ TAB: 'acum' }); T.nd.pinta(); const f = T.els['nd-filtros'].innerHTML;
+  assert.match(f, /id="nd-f-de"/); assert.match(f, /id="nd-f-ate"/); assert.match(f, /id="nd-f-cons"/); assert.match(f, /data-na="sim"/, 'os filtros do Acumulado (De / Até / Consorciada) e o Simulador de aporte continuam na tela');
+  assert.doesNotMatch(f + T.view.innerHTML, /padrão: do início do contrato|início do contrato \(Parâmetros\)/, 'a legenda saiu da tela');
+  assert.doesNotMatch(f, /<p class="text-xs/, 'e nenhum parágrafo de legenda sobrou no bloco de filtros');
+  const M = tela(['nd.ver', 'nd.mes', 'nd.acumulado']); M.nd.pinta(); assert.match(M.els['nd-filtros'].innerHTML, /id="nd-f-mes"/); assert.doesNotMatch(M.els['nd-filtros'].innerHTML + M.view.innerHTML, /do início do contrato/, 'nem na aba Mês');
+  const src = ler('js/modulos/nd_aportes.js');
+  assert.doesNotMatch(src, /Prazo médio de pagamento|'a-prazo'|da emissão ao pagamento|do início do contrato \(Parâmetros\)/, 'o card e a legenda saíram do código da tela');
+  assert.doesNotMatch(src, /\br\.prazo\b/, 'a tela não usa mais o prazo médio');
+});
+
+test('CJ · tela: os cards do Acumulado são 4 e ocupam a linha toda (4 colunas, como na aba Mês), sem buraco', () => {
+  const src = ler('js/modulos/nd_aportes.js'), i = src.indexOf("kpi('Total de NDs emitidas'"); assert.ok(i > 0);
+  const bloco = src.slice(src.lastIndexOf('<div class="grid', i), src.indexOf('</div>`', i));
+  assert.match(bloco, /xl:grid-cols-4/); assert.doesNotMatch(bloco, /xl:grid-cols-5|md:grid-cols-3/);
+  assert.equal((bloco.match(/\$\{kpi\(/g) || []).length, 4, 'Total de NDs emitidas · Total pago · Saldo a pagar (acumulado) · Total aportado');
+  ['Total de NDs emitidas', 'Total pago', 'Saldo a pagar (acumulado)', 'Total aportado'].forEach(n => assert.ok(bloco.includes("kpi('" + n + "'"), n));
+});
+
+test('CJ · o cálculo e as exportações NÃO mudaram: NDC.acumulado ainda entrega o prazo médio e o Excel ainda o usa (só o card da tela saiu)', () => {
+  assert.match(ler('js/core/nd_calculo.js'), /return \{ de, ate: ateD[^}]*\bprazo\b[^}]*\}/);
+  assert.match(ler('js/core/nd_export.js'), /Prazo médio de pagamento \(emissão → pagamento\)/);
+});

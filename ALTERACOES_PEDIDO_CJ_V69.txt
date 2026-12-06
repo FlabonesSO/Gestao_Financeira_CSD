@@ -1,0 +1,34 @@
+Pedido CJ (V69) — Controle N.D. e Aportes: tela mais limpa
+============================================================
+
+O QUE VOCÊ PEDIU
+   1) Tirar a legenda "padrão: do início do contrato (Parâmetros) até hoje".
+   2) Tirar o card "Prazo médio de pagamento".
+
+O QUE MUDOU (aba Acumulado do relatório Controle N.D. e Aportes)
+   • A legenda "padrão: do início do contrato (Parâmetros) até hoje" saiu, de baixo dos filtros De / Até / Consorciada.
+     O período padrão continua o mesmo (do início do contrato, definido em Parâmetros, até hoje); só o texto explicativo saiu.
+   • O card "Prazo médio de pagamento" saiu. Ficam 4 cards: Total de NDs emitidas, Total pago, Saldo a pagar (acumulado) e
+     Total aportado. Como eram 5, a linha foi reorganizada para 4 colunas (igual à aba Mês), sem espaço vazio.
+   • Nada mudou nos filtros, no Simulador de aporte, no gráfico, nas tabelas, nos valores nem nas permissões das abas.
+
+O QUE NÃO MUDOU (de propósito)
+   • Excel: o Excel da aba Acumulado ainda traz uma linha informativa "Prazo médio de pagamento (emissão → pagamento): X dias".
+     Você pediu para tirar o CARD da tela, então não mexi nas exportações. Se quiser tirar essa linha do Excel também, é só pedir.
+   • O PDF não tinha o prazo médio nem a legenda.
+   • Cálculo: o prazo médio continua sendo calculado internamente (o Excel usa); só não aparece mais na tela.
+
+BANCO DE DADOS (SQL)
+   • Nada novo. Esta versão não tem SQL.
+   • PENDENTES de antes, se ainda não rodou: supabase/nd-abas.sql (V65) e supabase/docs-permissao.sql (V68), nessa ordem
+     ou qualquer ordem (os dois são seguros de rodar de novo). Suba o site ANTES de rodá-los.
+
+COMO ATUALIZAR
+   Suba os arquivos do pacote "arquivos_para_substituir" pelo GitHub (Add file › Upload files, arrastando o CONTEÚDO das pastas),
+   faça o commit na main, espere 1 a 2 minutos e clique em "Publicar atualização". Quem estiver com o site aberto precisa atualizar a página.
+   Como a V63 em diante pode não ter sido instalada, use o pacote "..._desde_v62": ele traz tudo o que mudou desde a V62.
+
+CONFERIDO ANTES DE ENTREGAR (dados fictícios)
+   • Testes automáticos novos: a legenda e o card não aparecem; os 4 cards ficam em 4 colunas; filtros e simulador continuam;
+     cálculo e Excel intactos. Provado também "ao contrário": devolvendo a legenda ou o card de propósito, os testes reclamam.
+   • Testes no navegador com PostgreSQL real: valores dos 4 cards iguais ao banco, filtros funcionando, e toda a bateria anterior.
