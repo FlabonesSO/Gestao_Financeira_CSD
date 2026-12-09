@@ -7,13 +7,17 @@
    Carregado logo depois de app.js; usado por main.js, usuarios.js e por todos os módulos. */
 const PERM = (() => {
   'use strict';
-  /* catálogo, na ordem do menu (Dashboard, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle N.D. e Aportes, Doc Assinados) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
+  /* catálogo, na ordem do menu (Dashboard, Realizado x Projetado, Faturas, Contas a Receber, Fundo, Quadrimestral, REIDI, Projeção REIDI, Seguros, Controle N.D. e Aportes, Doc Assinados) · g = relatório/módulo · p[0] é sempre o "ver" do grupo (as demais ações dependem dele)
      Exceção: "dash.fornecedores" NÃO depende do "ver": é uma alternativa MAIS RESTRITA a ele (só a aba Saída · Fornecedores). Quem tem o "ver" já enxerga essa aba (ver SUB abaixo) */
   const GRUPOS = [
     { g: 'dash', t: 'Dashboard Financeiro', s: 'Dashboard', ic: '📈', p: [
       { k: 'dash.ver', t: 'Visualizar o relatório', d: 'Abrir o dashboard (todas as abas) e exportar' },
       { k: 'dash.fornecedores', t: 'Somente a aba Saída · Fornecedores', d: 'Abre o dashboard só com a aba Saída · Fornecedores (sem entradas, saldos e investimentos). É uma alternativa a “Visualizar o relatório”', s: 'Dashboard · Fornec.' },
       { k: 'dash.publicar', t: 'Atualizar a base', d: 'Upload da planilha e publicação para todos' }] },
+    /* pedido CN: Realizado x Projetado cruza o Dashboard (realizado) com a Programação Quadrimestral (projetado). Não tem ação própria nem dependência: os números continuam protegidos no banco pelas permissões dos dois relatórios de origem
+       (dash.ver e fluxo.ver); sem elas a tela abre, mas avisa que falta acesso aos dados. Não faz parte do padrão de nenhum perfil: o administrador marca em Usuários. */
+    { g: 'rxp', t: 'Realizado x Projetado', s: 'Realizado x Proj.', ic: '⚖️', p: [
+      { k: 'rxp.ver', t: 'Visualizar o relatório', d: 'Abrir o relatório e exportar (Excel/PDF). Os números vêm do Dashboard Financeiro e da Programação Financeira Quadrimestral: a pessoa também precisa poder visualizar os dois' }] },
     { g: 'fat', t: 'Faturas Emitidas', s: 'Faturas', ic: '🧾', p: [
       { k: 'fat.ver', t: 'Visualizar o relatório', d: 'Ver as NFs, visualizar e baixar os arquivos (inclusive no Fundo de Reserva e no Contas a Receber)' },
       { k: 'fat.anexar', t: 'Anexar e corrigir NF', d: 'Anexar, editar e refaturar (corrigir) NF' },
@@ -101,6 +105,7 @@ const PERM = (() => {
     if (/row-level security|permission denied|not authorized|unauthorized/i.test(m)) return 'Você não tem permissão para esta ação. Se o administrador acabou de liberar o acesso, saia e entre de novo.';
     if (/Permiss[aã]o desconhecida/i.test(m) && /dash\.fornecedores/.test(m)) return 'O banco ainda não conhece a permissão “Somente a aba Saída · Fornecedores”: execute supabase/dashboard-fornecedores.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /seg\./.test(m)) return 'O banco ainda não conhece as permissões de Seguros: execute supabase/seguros.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
+    if (/Permiss[aã]o desconhecida/i.test(m) && /rxp\./.test(m)) return 'O banco ainda não conhece a permissão do Realizado x Projetado: execute supabase/rxp-permissao.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /docs\./.test(m)) return 'O banco ainda não conhece a permissão do Doc Assinados: execute supabase/docs-permissao.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /nd\.(mes|acumulado)/.test(m)) return 'O banco ainda não conhece as abas Mês e Acumulado do Controle N.D. e Aportes: execute supabase/nd-abas.sql no Supabase (veja o COMO_ATUALIZAR.txt).';
     if (/Permiss[aã]o desconhecida/i.test(m) && /nd\./.test(m)) return 'O banco ainda não conhece as permissões do Controle N.D. e Aportes: execute supabase/nd-aportes.sql no Supabase (veja o COMO_ATUALIZAR.txt).';

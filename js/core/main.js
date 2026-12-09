@@ -3,9 +3,9 @@
    perm → permissão (js/core/permissoes.js) que libera o módulo (pode ser uma lista: basta ter uma delas) · adm:true → só administrador.
    O menu só mostra o que o usuário pode abrir, e a ROTA é protegida do mesmo jeito: go('id') e o endereço #/id de um módulo sem permissão abrem a tela
    "Acesso negado" e não carregam nada dele. Os DADOS são protegidos no banco (RLS, supabase/permissoes.sql): esconder o menu nunca é a única proteção. */
-const MODS=[{id:'dash',nome:'Dashboard Financeiro',ic:'📈',perm:['dash.ver','dash.fornecedores']},{id:'fat',nome:'Faturas Emitidas',ic:'🧾',perm:'fat.ver'},{id:'receber',nome:'Contas a Receber',ic:'💵',perm:'receber.ver'},{id:'fundo',nome:'Fundo de Reserva',ic:'💰',perm:'fundo.ver'},{id:'fluxo',nome:'Programação Financeira Quadrimestral',ic:'📊',perm:'fluxo.ver'},{id:'reidi',nome:'REIDI',ic:'🏗️',perm:'reidi.ver'},{id:'lanc',nome:'Projeção REIDI',ic:'📝',perm:'lanc.lancar'},{id:'seguros',nome:'Seguros',ic:'🛡️',perm:'seg.ver'},{id:'nd',nome:'Controle N.D. e Aportes',ic:'🤝',perm:'nd.ver'},{id:'docs',nome:'Doc Assinados',ic:'✍️',perm:'docs.ver'},{id:'usuarios',nome:'Usuários',ic:'👥',adm:true}];
+const MODS=[{id:'dash',nome:'Dashboard Financeiro',ic:'📈',perm:['dash.ver','dash.fornecedores']},{id:'rxp',nome:'Realizado x Projetado',ic:'⚖️',perm:'rxp.ver'},{id:'fat',nome:'Faturas Emitidas',ic:'🧾',perm:'fat.ver'},{id:'receber',nome:'Contas a Receber',ic:'💵',perm:'receber.ver'},{id:'fundo',nome:'Fundo de Reserva',ic:'💰',perm:'fundo.ver'},{id:'fluxo',nome:'Programação Financeira Quadrimestral',ic:'📊',perm:'fluxo.ver'},{id:'reidi',nome:'REIDI',ic:'🏗️',perm:'reidi.ver'},{id:'lanc',nome:'Projeção REIDI',ic:'📝',perm:'lanc.lancar'},{id:'seguros',nome:'Seguros',ic:'🛡️',perm:'seg.ver'},{id:'nd',nome:'Controle N.D. e Aportes',ic:'🤝',perm:'nd.ver'},{id:'docs',nome:'Doc Assinados',ic:'✍️',perm:'docs.ver'},{id:'usuarios',nome:'Usuários',ic:'👥',adm:true}];
 const vis=m=>!!m&&(m.adm?ROLE=='admin':PERM.algum(...[].concat(m.perm))),
- HOME_ORDEM=['dash','fat','receber','fundo','fluxo','lanc','reidi','seguros','nd','docs','usuarios'], // primeira tela: o primeiro módulo desta lista que o usuário pode abrir (a ordem do menu; só 'Projeção REIDI' vem antes de 'REIDI', para quem lança compras abrir direto nela)
+ HOME_ORDEM=['dash','rxp','fat','receber','fundo','fluxo','lanc','reidi','seguros','nd','docs','usuarios'], // primeira tela: o primeiro módulo desta lista que o usuário pode abrir (a ordem do menu; só 'Projeção REIDI' vem antes de 'REIDI', para quem lança compras abrir direto nela)
  HOME=()=>HOME_ORDEM.find(i=>vis(MODS.find(m=>m.id==i)))||null,
  PAPEL={admin:'administrador',viewer:'visualizador',lancador:'lançador REIDI',faturamento:'faturamento'};
 function sb(o){$('#sb').classList.toggle('-translate-x-full',!o);$('#bd').classList.toggle('hidden',!o)}
@@ -25,7 +25,7 @@ function go(id,o){o=o||{};const m0=MODS.find(m=>m.id==id);
  if(!vis(m0))return negado(m0);
  ATUAL=id;mostra(id);$('#nav').innerHTML=navHtml(id);
  try{if(!o.hash&&location.hash!='#/'+id)history[o.rep?'replaceState':'pushState'](null,'','#/'+id)}catch(e){}
- $('#pt2').textContent=m0.nome;if(id=='usuarios')uRender();if(id=='dash'&&window.dash)dash.show();if(id=='reidi'&&window.reidi)reidi.show();if(id=='lanc'&&window.lanc)lanc.show();if(id=='fat'&&window.fat)fat.show();if(id=='receber'&&window.receber)receber.show();if(id=='seguros'&&window.seguros)seguros.show();if(id=='nd'&&window.nd)nd.show();if(id=='fluxo'&&window.fluxo)fluxo.show();if(id=='docs'&&window.docs)docs.show();if(id=='fundo'&&D.length){fundoNuvem();if(PERM.tem('fat.ver'))fNFcarrega();rcbCarrega()}sb(0);if(!o.sem)refreshPerm()}
+ $('#pt2').textContent=m0.nome;if(id=='usuarios')uRender();if(id=='dash'&&window.dash)dash.show();if(id=='rxp'&&window.rxp)rxp.show();if(id=='reidi'&&window.reidi)reidi.show();if(id=='lanc'&&window.lanc)lanc.show();if(id=='fat'&&window.fat)fat.show();if(id=='receber'&&window.receber)receber.show();if(id=='seguros'&&window.seguros)seguros.show();if(id=='nd'&&window.nd)nd.show();if(id=='fluxo'&&window.fluxo)fluxo.show();if(id=='docs'&&window.docs)docs.show();if(id=='fundo'&&D.length){fundoNuvem();if(PERM.tem('fat.ver'))fNFcarrega();rcbCarrega()}sb(0);if(!o.sem)refreshPerm()}
 addEventListener('hashchange',()=>{if(!PF||$('#app').classList.contains('hidden'))return;const id=rotaDe();if(id&&id!=ATUAL)go(id,{hash:1})});
 /* ---------- Permissões em dia: se o administrador mudar o acesso de quem está logado, o menu e a tela acompanham (o banco já vale na hora) ---------- */
 let _pt=0,_pb=false,_gt;
@@ -44,7 +44,7 @@ async function refreshPerm(force){if(!PF||_pb||!sb_)return;const t=Date.now();if
   if(mudou){PERM.carregar(p);document.body.classList.toggle('viewer',ROLE!='admin');$('#who').textContent=ME+' ('+(PAPEL[ROLE]||'visualizador')+')';
    aviso('Suas permissões foram atualizadas pelo administrador.');
    const m=MODS.find(x=>x.id==ATUAL),neg=!$('[data-view=negado]').classList.contains('hidden');
-   if(m&&!vis(m))negado(m);else if(m&&neg)go(ATUAL,{hash:1,sem:1});else if(!ATUAL&&HOME())go(HOME(),{rep:1,sem:1});else{$('#nav').innerHTML=navHtml(ATUAL);if(ATUAL=='dash'&&window.dash)dash.show()}}} // no Dashboard, a mudança entre “completo” e “Somente Fornecedores” vale na hora
+   if(m&&!vis(m))negado(m);else if(m&&neg)go(ATUAL,{hash:1,sem:1});else if(!ATUAL&&HOME())go(HOME(),{rep:1,sem:1});else{$('#nav').innerHTML=navHtml(ATUAL);if(ATUAL=='dash'&&window.dash)dash.show();if(ATUAL=='rxp'&&window.rxp)rxp.show()}}} // no Dashboard, a mudança entre “completo” e “Somente Fornecedores” vale na hora
  catch(e){}finally{_pb=false}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerm()});addEventListener('focus',()=>refreshPerm());
 /* ---------- Tema e login ---------- */

@@ -488,8 +488,29 @@
   }
 
   /* ---------- ações ---------- */
+  /* LEITOR do Realizado x Projetado (pedido CN) — SOMENTE LEITURA: não desenha nada e não grava nada. Devolve o MESMO fluxo que a tela mostra (flow() sobre os meses de colsPer()), com o saldo inicial por mês, as entradas,
+     as saídas por categoria (as 15 do fluxo e as que vierem a mais) e o saldo acumulado, mais a lista de meses da base e o período padrão (o publicado ou os 4 primeiros meses). Carrega a base como a tela
+     (sem base na memória baixa a publicada; com base, só confere o carimbo). Com rascunho aberto (administrador que importou e ainda não publicou) vale o rascunho, igual à tela.
+     de/ate ('AAAA-MM') fora da base caem no período padrão. Sem base: { ok:true, vazio:true }; erro de leitura (ex.: sem permissão fluxo.ver): { ok:false, erro }. */
+  async function rxpCarga() {
+    const r = await BASE.ler(CHAVE);
+    if (r && r.dados && r.dados.v == 2 && Array.isArray(r.dados.P)) { const lp = !!r.dados.limpa; META = lp ? '' : BASE.fdh(r.atualizado_em) + (r.arquivo ? ' · ' + r.arquivo : ''); if (r.atualizado_em != ST) { ST = r.atualizado_em; B = lp ? null : r.dados; prep() } }
+  }
+  async function rxpLe(de, ate, so) { /* so = só recalcula com a base que já está na memória (troca de período), sem consultar o banco */
+    const c = BASE.cli();
+    if (c && !PEND && !so) {
+      try {
+        if (!B) await rxpCarga();
+        else { const q = await c.from(BASE.T).select('atualizado_em').eq('chave', CHAVE).maybeSingle(); if (q.error) throw q.error; if (q.data && q.data.atualizado_em && q.data.atualizado_em != ST) await rxpCarga() }
+      } catch (e) { if (!B) return { ok: false, erro: (e && e.message) || String(e) } }
+    }
+    if (!B || !ML.length) return { ok: true, vazio: true, rascunho: !!PEND };
+    const pub = perPub(), pd = padrao(), a = de && ML.includes(de) ? de : pd.de; let z = ate && ML.includes(ate) ? ate : pd.ate; if (z < a) z = a;
+    const ms = ML.filter(m => m >= a && m <= z);
+    return { ok: true, vazio: false, rascunho: !!PEND, em: META, ML: ML.slice(), pub: pub ? { de: pub.de, ate: pub.ate, em: pub.em || '' } : null, padrao: { de: pd.de, ate: pd.ate }, de: a, ate: z, meses: ms, R: flow(colsPer(ms)), cats0: CATS0.slice() }
+  }
   window.fluxo = {
-    parse, show() { try { VIEW.dataset.ok = 1 } catch (e) { } render(); nuvem() }, confere, parm, parmOk, dr, xl,
+    rxp: rxpLe, parse, show() { try { VIEW.dataset.ok = 1 } catch (e) { } render(); nuvem() }, confere, parm, parmOk, dr, xl,
     t(k) { S.tab = k; FP = null; SV = ''; salva(); render() }, mes(m) { S.mes = m; FP = null; SV = ''; salva(); render() }, tg(k) { OPEN[k] = !isOpen(k); filtra() },
     /* filtros por clique (gráficos e tabela) */
     fp(i) { if (!CUR || i == null) return; const c = CUR.cols[i]; if (!c) return; FP = FP == c.a ? null : c.a; filtra() },

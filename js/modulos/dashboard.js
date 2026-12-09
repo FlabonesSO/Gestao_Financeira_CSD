@@ -825,7 +825,36 @@
  try{let TEMA=dk();new MutationObserver(()=>{const d=dk();if(d===TEMA)return;TEMA=d;if(VIEW.classList.contains('hidden'))return;const y=window.scrollY;quieto(render);window.scrollTo(0,y)}).observe(document.documentElement,{attributes:true,attributeFilter:['class']})}catch(e){}
  const refresh=()=>{if(tab=='for'){const e=$$('dfc');if(e)e.value=FC;const f=$$('dfs');if(f)f.value=FS;fres()}else render()};
  CT=CTA[0]?CTA[0].c:'';CTP=CT;flt();lastPer();
- window.dash={confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},
+ /* LEITOR do Realizado x Projetado (pedido CN) — SOMENTE LEITURA, não desenha nada nem muda filtro, aba ou conta do Dashboard. Usa as MESMAS regras do relatório: cls() (o que é entrada, saída, investimento e transferência),
+    tecon()/nome() (o cliente), FOR() (o critério da aba Saída · Fornecedores: coluna CLASSIFICACAO = FORNECEDORES, ou a regra por categoria/natureza se a base não tiver a coluna) e cat() (categoria pelo Plano de Naturezas).
+    Carrega a base como o Dashboard (cache do navegador; sem base na memória baixa a publicada; com base, só confere o carimbo) e devolve valores em R$ já arredondados em centavos.
+    PEDIDO CO (V74): o realizado deixou de ser o Caixa Total. Quem chama (realizado_projetado.js) passa o que vale: o = { cliente, contas }.
+      ENTRADAS = lançamentos de entrada (cls = 'ent') só do cliente informado (o mesmo critério do quadro de entradas “TECON SALVADOR S/A” deste relatório: nome sem acento, caixa e pontuação), em qualquer conta;
+      SAÍDAS   = só o que a aba Saída · Fornecedores conta (FOR), e só das contas informadas (o código da conta é comparado só pelos dígitos, sem zeros à esquerda). Sem cliente ou sem contas, o filtro correspondente não se aplica.
+    Devolve { ok, vazio, ate: última data da base, em: publicada em, meses: { 'AAAA-MM': { ent, sai, nEnt, nSai } }, cats: { 'AAAA-MM': { categoria: saída } }, plano: [categorias do Plano],
+              fonte: { cliente, contas: [{ c, achou: tem lançamento nessa conta na base }], nEnt: nº de entradas do cliente na base, nSai: nº de saídas de fornecedores nas contas, hcv: a base tem a coluna CLASSIFICACAO } }.
+    Os meses são os que a base cobre (mesma lista do relatório). Sem permissão do dashboard ou com erro, { ok:false, erro/motivo }. */
+ async function rxpCarga(c){const r=await c.from(TB).select('dados,arquivo,atualizado_em').eq('id',1).maybeSingle();if(r.error)throw r.error;const d=r.data;
+  if(d&&d.dados&&d.dados.r&&d.dados.r.length&&d.atualizado_em!=NST){NST=d.atualizado_em;NUV=fdh(d.atualizado_em)+(d.arquivo?' · '+d.arquivo:'');aplica(d.dados);PUB=NST;try{localStorage.setItem(KEY,JSON.stringify(d.dados))}catch(e){}}}
+ async function rxpLe(o){
+  if(soFor())return{ok:false,motivo:'fornecedores'};
+  o=o||{};prepara();const c=nv();let erro='';
+  if(c)try{if(!RA.length)await rxpCarga(c);else{const q=await c.from(TB).select('atualizado_em').eq('id',1).maybeSingle();if(q.error)throw q.error;if(q.data&&q.data.atualizado_em&&q.data.atualizado_em!=NST)await rxpCarga(c)}}catch(e){erro=e&&e.message||String(e)}
+  if(!RA.length)return erro?{ok:false,erro}:{ok:true,vazio:true};
+  const r0=R,i0=IV;R=RA.slice();IV=IV0.slice();
+  try{const kc=s=>N(s).replace(/[^a-z0-9]/g,''),cli=o.cliente?kc(o.cliente):'',cts=(o.contas||[]).map(nc).filter(Boolean),
+    okE=r=>cls(r)=='ent'&&(!cli||kc(nome(r))==cli),okS=r=>FOR(r)&&(!cts.length||cts.includes(nc(r[9]))),
+    meses={},cats={},achou={};let nEnt=0,nSai=0;
+   R.concat(IV).forEach(r=>{meses[mes(r[1])]??={ent:0,sai:0,nEnt:0,nSai:0}});
+   R.forEach(r=>{const m=mes(r[1]),b=meses[m],k=nc(r[9]);if(cts.includes(k))achou[k]=true;
+    if(okE(r)){b.ent+=r[5];b.nEnt++;nEnt++}
+    else if(okS(r)){b.sai+=r[5];b.nSai++;nSai++;const g=cats[m]??={},t=cat(r);g[t]=(g[t]||0)+r[5]}});
+   Object.values(meses).forEach(b=>{b.ent=r2(b.ent);b.sai=r2(b.sai)});
+   Object.values(cats).forEach(g=>Object.keys(g).forEach(k=>{g[k]=r2(g[k])}));
+   return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
+    fonte:{cliente:o.cliente||'',contas:(o.contas||[]).map(x=>({c:x,achou:!!achou[nc(x)]})),nEnt,nSai,hcv:!!HCV}}}
+  finally{R=r0;IV=i0}}
+ window.dash={rxp:rxpLe,confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},
   /* Visão executiva · período De/Até: pd = lista De/Até · pdp = atalhos (all = todos os meses, pad = padrão) · pm = mês do cabeçalho da tabela (1 mês; de novo volta) · ord = ordenar a tabela pelo valor da coluna */
   pd(k,v){const t=PER.set(pdNow(),k,v);PD=PER.igual(t,pdPad())?null:t;render()},
   pdp(a){const ms=allM(),t=a=='all'&&ms.length?{de:ms[0],ate:ms[ms.length-1]}:null;PD=t&&!PER.igual(t,pdPad())?t:null;render()},

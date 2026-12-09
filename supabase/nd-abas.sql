@@ -25,7 +25,7 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver']::text[];
+               'docs.ver','rxp.ver']::text[];
 $$;
 create or replace function public.perm_fechamento(p_perm text[])
 returns text[] language sql immutable set search_path = public as $$

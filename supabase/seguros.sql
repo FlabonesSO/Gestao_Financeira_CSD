@@ -57,7 +57,7 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver']::text[];
+               'docs.ver','rxp.ver']::text[];
 $$;
 
 -- quem recebe uma ação recebe junto o "ver" do mesmo relatório; remove repetidos e ordena.
