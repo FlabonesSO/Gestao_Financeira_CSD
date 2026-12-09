@@ -136,7 +136,7 @@ const XP = (() => {
           return o
         };
         plot = grp(pri, 111, 112) + (sec.length ? grp(sec, 113, 114) : '');
-        plot += ax(111, 112, horiz ? 'l' : 'b', { cat: 1 }) + ax(112, 111, horiz ? 'b' : 'l', { grid: !horiz, del: horiz, vmax: spec.vmax });
+        plot += ax(111, 112, horiz ? 'l' : 'b', { cat: 1 }) + ax(112, 111, horiz ? 'b' : 'l', { grid: !horiz && !spec.semGrade, del: horiz, vmax: spec.vmax });
         if (sec.length) plot += ax(113, 114, 'b', { cat: 1, del: 1 }) + ax(114, 113, 'r', { max: 1, del: spec.secHide !== false ? 0 : 1 })
       }
       const leg = spec.legend === null ? '' : `<c:legend><c:legendPos val="${spec.legend || 'b'}"/><c:overlay val="0"/>${TX(800, '334155')}</c:legend>`;

@@ -37,14 +37,14 @@ test('CN · menu e rota: item logo abaixo do Dashboard, liberado por rxp.ver; ro
   assert.match(m, /if\(!vis\(m0\)\)return negado\(m0\)/, 'rota protegida (Acesso negado) para quem não tem a permissão');
   assert.match(m, /if\(ATUAL=='rxp'&&window\.rxp\)rxp\.show\(\)/, 'a tela acompanha uma mudança de permissão');
 });
-test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v75', () => {
+test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v76', () => {
   const h = ler('index.html');
   assert.match(h, /<main data-view="dash"[^>]*><\/main>\s*<main data-view="rxp" class="hidden max-w-screen-2xl mx-auto px-4 py-6 space-y-6"><\/main>/);
   const pos = n => { const i = h.indexOf('js/' + n + '?v='); assert.ok(i > 0, n + ' no index'); return i };
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v75">/);
+  assert.match(h, /<meta name="csd-build" content="v76">/);
   for (const s of ['periodo.js', 'cartoes.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -193,7 +193,7 @@ test('CN · dash.rxp(): quem só tem "Somente a aba Saída · Fornecedores" não
   const { ctx, dash } = loadDash(); ctx.PERM.tem = k => k == 'dash.fornecedores'; const d = await dash.rxp(); assert.equal(d.ok, false); assert.equal(d.motivo, 'fornecedores');
 });
 
-/* ---------- 4) regra da Var. %, categorias, posição do "Hoje" ---------- */
+/* ---------- 4) regra da Var. %, categorias ---------- */
 test('CN · Var. %: (Realizado − Projetado) ÷ |Projetado| × 100, 1 casa; ±0,5% = equilíbrio; projetado zero e mês sem realizado = sem cálculo; saídas negativas ficam do lado certo', () => {
   const { rxp } = loadRxp(), V = rxp.variacao;
   assert.deepEqual(dup(V(110, 100)), { p: 10, t: 'up' }); assert.deepEqual(dup(V(90, 100)), { p: -10, t: 'down' }); assert.deepEqual(dup(V(100.5, 100)), { p: 0.5, t: 'eq' }); assert.deepEqual(dup(V(99.5, 100)), { p: -0.5, t: 'eq' });
@@ -219,9 +219,9 @@ test('CN · categorias: comparação sem acento/maiúsculas/pontuação, mapa de
   assert.equal(rxp.casar('Consultoria Especial', refK), null); assert.equal(rxp.casar('Aluguel de Imóveis', new Map([[rxp.chave('Seguros'), 'Seguros']])), null, 'o apelido só vale se o destino existe na Programação');
   assert.ok(typeof rxp.MAPA == 'object' && Object.keys(rxp.MAPA).length > 0);
 });
-test('CN · posição do "Hoje" no gráfico: dentro do mês ou nula fora do período', () => {
-  const { rxp } = loadRxp(); assert.equal(rxp.posHoje(MS, '2026-12-08'), 3 + 8 / 31); assert.equal(rxp.posHoje(MS, '2026-09-30'), 0 + 30 / 30); assert.equal(rxp.posHoje(MS, '2026-10-01'), 1 + 1 / 31);
-  assert.equal(rxp.posHoje(MS, '2027-01-02'), null); assert.equal(rxp.posHoje(MS, '2026-08-31'), null);
+test('CQ · V76: a linha "Hoje" do gráfico de saldo deixou de existir (nem o cálculo, nem o plugin, nem o texto "Hoje" desenhado)', () => {
+  const { rxp } = loadRxp(); assert.equal(rxp.posHoje, undefined, 'o cálculo da posição do Hoje saiu do módulo');
+  const src = ler('js/modulos/realizado_projetado.js'); assert.ok(!/rxpHoje|hojePlugin|posHoje|fillText\('Hoje'/.test(src), 'sem plugin nem desenho da linha Hoje'); assert.ok(!/hoje:\s*'#/.test(src), 'sem a cor da linha Hoje');
 });
 
 /* ---------- 5) modelo completo com os dados fictícios ---------- */
@@ -251,16 +251,19 @@ test('CN · modelo: a ND de setembro paga em dezembro — prevista em setembro (
 });
 test('CN · modelo: totais das saídas fecham com o Dashboard mesmo com categoria sem par; linhas de categoria somam o total', async () => {
   const { M } = await modelo(); const semPar = M.cats.filter(c => c.semPar); assert.deepEqual(arr(semPar.map(c => c.k)), ['Consultoria Especial']);
-  assert.deepEqual(dup(M.semParD), [{ k: 'Consultoria Especial', v: 5000.5 }]); assert.deepEqual(arr(M.semParP), [], 'toda categoria projetada tem par');
+  assert.deepEqual(dup(M.semParD), [{ k: 'Consultoria Especial', v: 5000.5 }]);
   M.ms.forEach((m, i) => { assert.equal(r2(M.cats.reduce((t, c) => t + c.R[i], 0)), M.lin.sai.R[i], 'soma das categorias realizadas = saída total ' + m); assert.equal(r2(M.cats.reduce((t, c) => t + c.P[i], 0)), M.lin.sai.P[i], 'soma das categorias projetadas ' + m) });
   const cs = M.cats.find(c => c.k == 'Consultoria Especial'); assert.deepEqual(arr(cs.P), [0, 0, 0, 0], 'sem par = sem projetado'); assert.equal(cs.R[1], -5000.5);
   assert.equal(M.cats.find(c => c.k == 'Locação de Imóveis').R[1], -20000, '“Aluguel de Imóveis” (Dashboard) entra em “Locação de Imóveis”'); assert.equal(M.cats.find(c => c.k == 'Materiais/Peças/Ferramentas').R[0], -44000, 'pontuação diferente casa');
   assert.equal(M.cats.find(c => c.k == 'Serviços de Terceiros').R[2], -61000);
 });
-test('CN · modelo: categoria da Programação sem par no Dashboard é avisada; sem base do Dashboard não acusa nada', async () => {
+test('CQ · V76: categoria da Programação sem par no Dashboard (ex.: ND que só aparece em dezembro) NÃO é mais avisada — o modelo nem calcula isso; a linha continua na tabela, com realizado zerado', async () => {
   const sem = { ...DADOS(), r: DADOS().r.filter(r => r[4] != '2.0002'), p: Object.fromEntries(Object.entries(PLANO).filter(([k]) => k != '2.0002')) };
-  const { M } = await modelo({ d: { dados: sem } }); assert.deepEqual(arr(M.semParP.map(x => x.k)), ['Seguros']); assert.equal(M.semParP[0].v, projSai && r2(30000.55 * 3), 'projetado do período (3 meses)');
-  const { rxp, P } = await modelo(); const M2 = rxp.calc(P, { ok: true, vazio: true }, { hoje: HOJE }); assert.deepEqual(arr(M2.semParP), []); assert.ok(M2.mes.every(x => !x.tem)); assert.equal(M2.K.atual.R, null);
+  const { M, rxp } = await modelo({ d: { dados: sem } }); assert.equal(M.semParP, undefined, 'sem a lista de categorias da Programação sem par');
+  const seg = M.cats.find(c => c.k == 'Seguros'); assert.ok(seg, 'a categoria continua na tabela'); assert.equal(seg.T.P, r2(-30000.55 * 3), 'com o projetado do período'); assert.deepEqual(arr(seg.R.slice(0, 3)), [0, 0, 0], 'realizado zerado enquanto não há lançamento');
+  const t = await abre({ d: { dados: sem } }), h = t.html(); assert.ok(!/Categorias da Programação sem par no Dashboard/.test(h), 'a tela não mostra o aviso'); assert.ok(!/nenhuma categoria do Plano de Naturezas com esse nome/.test(h));
+  const src = ler('js/modulos/realizado_projetado.js'); assert.ok(!/Categoria(s)? da Programação sem par no Dashboard/.test(src), 'nem o Excel, nem o PDF têm o texto'); assert.ok(/Categorias do Dashboard sem par na Programação/.test(src), 'o aviso do outro sentido (realizado sem par no projetado) continua');
+  const M2 = rxp.calc((await modelo()).P, { ok: true, vazio: true }, { hoje: HOJE }); assert.ok(M2.mes.every(x => !x.tem)); assert.equal(M2.K.atual.R, null);
 });
 test('CN/CP · Total acumulado: entradas e saídas somam só os meses com realizado (projetado dos mesmos meses); sem realizado, o projetado do período inteiro; o saldo é o do ÚLTIMO MÊS COM SALDO DIGITADO', async () => {
   const { M } = await modelo(), T = M.lin;
@@ -363,14 +366,24 @@ test('CO · avisos do filtro em âmbar: sem entradas do cliente, conta sem lanç
   assert.match(semCl, /não tem a coluna <b>CLASSIFICACAO<\/b>: as saídas de fornecedores seguem a regra anterior por categoria e natureza/);
   const vazio = await abre({ d: { dados: DADOS({ r: [] }) } }).then(t => t.html()); assert.ok(!/Não encontrei <b>entradas de/.test(vazio), 'base vazia: o aviso de base não publicada basta');
 });
-test('CN · tela: gráficos Chart.js — saldo (realizado linha cheia índigo, projetado pontilhado cinza, "Hoje") e barras agrupadas Realizado x Projetado', async () => {
+test('CN · tela: gráficos Chart.js — saldo (realizado linha cheia índigo, projetado pontilhado cinza, sem a linha "Hoje") e barras agrupadas Realizado x Projetado', async () => {
   const { charts } = await abre(); assert.equal(charts.length, 2); const [c1, c2] = charts;
   assert.equal(c1.el.id, 'rxp-c1'); assert.equal(c1.cfg.type, 'line'); const [re, pr] = c1.cfg.data.datasets; assert.equal(re.label, 'Realizado'); assert.equal(pr.label, 'Projetado');
   assert.equal(re.borderColor, '#4338ca'); assert.equal(re.borderDash, undefined, 'realizado: linha cheia'); assert.deepEqual(arr(pr.borderDash), [3, 5], 'projetado: pontilhado'); assert.equal(pr.borderColor, '#64748b');
   assert.deepEqual(arr(c1.cfg.data.labels), ['Início', 'set/2026', 'out/2026', 'nov/2026', 'dez/2026']); assert.deepEqual(arr(re.data), [EXP.ant, EXP.acc['2026-09'], EXP.acc['2026-10'], EXP.acc['2026-11'], null], 'ponto Início = fechamento do mês anterior ao período; dezembro sem saldo digitado = sem ponto'); assert.equal(re.spanGaps, false); assert.equal(pr.data[0], 2500000); assert.equal(pr.data[4], EXP.accP['2026-12']);
-  assert.equal(c1.cfg.options.plugins.rxpHoje.x, 3 + 8 / 31, 'linha vertical "Hoje" em 08/12'); assert.ok(c1.cfg.plugins.some(p => p.id == 'rxpHoje')); assert.equal(c1.cfg.options.plugins.datalabels.display, false);
+  assert.equal(c1.cfg.options.plugins.rxpHoje, undefined, 'V76: sem a linha "Hoje"'); assert.ok(!(c1.cfg.plugins || []).some(p => p.id == 'rxpHoje')); assert.equal(c1.cfg.options.plugins.datalabels.display, false);
   assert.equal(c2.el.id, 'rxp-c2'); assert.equal(c2.cfg.type, 'bar'); assert.deepEqual(arr(c2.cfg.data.datasets.map(d => d.label)), ['Entradas · Projetado', 'Entradas · Realizado', 'Saídas · Projetado', 'Saídas · Realizado']);
   assert.deepEqual(arr(c2.cfg.data.datasets[1].data), MS.map(m => EXP.ent[m])); assert.deepEqual(arr(c2.cfg.data.datasets[3].data), MS.map(m => EXP.sai[m]));
+});
+test('CQ · V76: gráficos de linha e de coluna sem linhas de fundo — nenhuma grade e nenhuma linha de borda dos eixos (os rótulos continuam)', async () => {
+  for (const escuro of [false, true]) {
+    const { fx } = loadFluxo(), { dash } = loadDash(), t = loadRxp({ fx, dash, hoje: HOJE }); if (escuro) t.ctx.document.documentElement.classList.contains = c => c == 'dark'; await t.rxp.show();
+    assert.equal(t.charts.length, 2); for (const c of t.charts) { const sc = c.cfg.options.scales; for (const eixo of ['x', 'y']) { assert.equal(sc[eixo].grid.display, false, c.el.id + ' eixo ' + eixo + ': sem grade'); assert.equal(sc[eixo].border.display, false, c.el.id + ' eixo ' + eixo + ': sem linha de borda'); assert.notEqual(sc[eixo].display, false, 'o eixo continua com os rótulos') } assert.equal(typeof sc.y.ticks.callback, 'function', 'valores do eixo Y continuam abreviados') }
+  }
+});
+test('CQ · V76: no Excel os dois gráficos nativos saem sem grade (opção semGrade) e o gerador padrão continua com grade nos demais relatórios', () => {
+  const src = ler('js/modulos/realizado_projetado.js'), xp = ler('js/core/xlsx_pro.js'); assert.equal((src.match(/semGrade: true/g) || []).length, 2, 'os dois gráficos do Excel'); assert.match(xp, /grid: !horiz && !spec\.semGrade/, 'sem a opção, a grade continua como antes'); assert.match(ler('index.html'), /js\/core\/xlsx_pro\.js\?v=20261209-cw"/, 'xlsx_pro.js mudou na V76: carimbo novo para o navegador não usar a cópia antiga');
+  for (const f of ['dashboard.js', 'reidi.js', 'faturas.js', 'fundo_reserva.js', 'contas_receber.js', 'fluxo_caixa.js']) assert.ok(!/semGrade/.test(ler('js/modulos/' + f)), f + ' não muda');
 });
 test('CN · tela: modo escuro troca as cores dos gráficos (índigo claro sobre fundo escuro)', async () => {
   const { fx } = loadFluxo(), { dash } = loadDash(), t = loadRxp({ fx, dash, hoje: HOJE }); t.ctx.document.documentElement.classList.contains = c => c == 'dark'; await t.rxp.show();

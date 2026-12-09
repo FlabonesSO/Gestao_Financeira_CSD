@@ -17,7 +17,7 @@
    PERÍODO do realizado é entradas − saídas desse filtro, então inicial + período pode diferir do acumulado (a diferença é o que o banco movimentou fora do filtro: rendimentos, transferências, outras contas).
    MÊS FECHADO = já terminou e a base do Dashboard o cobre inteiro; o mês corrente (ou o último da base) é “parcial” (o administrador pode digitar o saldo de hoje nele, ou deixar em branco).
    TOTAL ACUMULADO = soma dos meses COM realizado (projetado dos mesmos meses, para comparar o que é comparável); sem nenhum mês realizado, o projetado do período inteiro. No saldo, é o do último mês com saldo digitado.
-   Gráficos: Chart.js (Saldo de Caixa Acumulado, com a linha “Hoje”; Entradas vs Saídas Mensal). Tabela: cabeçalho, 1ª coluna e rolagem fixos; ordenação pelos botões de js/core/tabelas_ordenacao.js (só as categorias; os saldos ficam no lugar).
+   Gráficos: Chart.js (Saldo de Caixa Acumulado e Entradas vs Saídas Mensal), sem linhas de grade nem de borda de fundo e sem a linha “Hoje” (pedido CQ · V76). Tabela: cabeçalho, 1ª coluna e rolagem fixos; ordenação pelos botões de js/core/tabelas_ordenacao.js (só as categorias; os saldos ficam no lugar).
    Exportar: Excel (js/core/xlsx_pro.js + xlsx_rel.js) e PDF (jsPDF + autotable); o Excel traz também o quadro dos saldos bancários digitados.
    MÓDULO ISOLADO: expõe só window.rxp. Usa de js/core: $, f, N, PERM, PER, CRT, XP/XR, LOGO/LR, saveAs, Chart, jspdf e negado (main.js). */
 (() => {
@@ -115,9 +115,6 @@
     });
     const cats = ordem.map(k => L[k]);
     cats.forEach(l => { l.T = { P: soma(l.P, TI), R: W.length ? soma(l.R, W) : null } });
-    /* categorias da Programação sem par no Dashboard: têm projetado no período e nenhuma categoria do Dashboard (Plano ou lançamentos) casa com o nome */
-    const nomesD = [...new Set([...plano, ...vistos, ...Object.values(dc).flatMap(o => Object.keys(o))])], chavesD = new Set(nomesD.map(x => { const r = casar(x, refK); return chave(r || x) }));
-    const semParP = F.CT.filter(k => !chavesD.has(chave(k)) && Math.abs(soma(F.cat[k], ms.map((_, i) => i))) >= .005 && D && !D.vazio).map(k => ({ k, v: soma(F.cat[k], ms.map((_, i) => i)) }));
     const semParD = Object.entries(semPar).filter(([, v]) => Math.abs(v) >= .005).map(([k, v]) => ({ k, v: r2(v) })).sort((a, b) => b.v - a.v);
     /* linhas de totais */
     const rowM = (pa, ra) => ({ P: pa, R: ra }), real = g => mes.map(x => x.tem ? r2(g(x)) : null);
@@ -159,10 +156,8 @@
     const saldos = { ant, cod, dig, algum: fs(ant).algum || ms.some(m => fs(m).algum), antV: fs(ant).v,
       falta: mes.filter(x => x.fechado && x.acc == null).map(x => ({ m: x.m, lb: x.lb, falta: fs(x.m).falta, algum: fs(x.m).algum })),
       antFalta: fs(ant).falta, antPrecisa: (mes[0].tem || mes[0].acc != null) && fs(ant).v == null };
-    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, K, G, semParD, semParP, semSaldoIni, saldos, hoje, base, jw, ja };
+    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, K, G, semParD, semSaldoIni, saldos, hoje, base, jw, ja };
   }
-  /* posição do “Hoje” no eixo do gráfico de saldo: 0 = início do 1º mês; i + dia/dias-do-mês dentro do mês i; null fora do período */
-  function posHoje(ms, hoje) { const i = ms.indexOf(hoje.slice(0, 7)); return i < 0 ? null : i + (+hoje.slice(8, 10)) / eom(hoje.slice(0, 7)) }
 
   /* ---------- estado ---------- */
   let S = { de: '', ate: '', pub: '' }, P = null, D = null, M = null, ERR = '', SEM = null, LOAD = false, OPEN = false, CH = {}, STAMP = '', PUBLICADO = false;
@@ -263,7 +258,6 @@
   function avisos(m) {
     const A = [], amb = t => `<div class="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm" role="status">${t}</div>`;
     if (m.semParD.length) A.push(amb(`⚠ <b>Categorias do Dashboard sem par na Programação</b> (entram na tabela como “sem par”, sem projetado): ${m.semParD.map(x => `<b>${esc(x.k)}</b> (${f(x.v)})`).join(', ')}. Para parear, acrescente o nome no <code>MAPA</code> no topo de <code>js/modulos/realizado_projetado.js</code>.`));
-    if (m.semParP.length) A.push(amb(`⚠ <b>Categorias da Programação sem par no Dashboard</b> (nenhuma categoria do Plano de Naturezas com esse nome; o realizado fica zerado): ${m.semParP.map(x => `<b>${esc(x.k)}</b> (projetado ${f(x.v)})`).join(', ')}.`));
     const fo = D && D.fonte;
     if (fo && !D.vazio) {
       if (!fo.nEnt) A.push(amb(`⚠ Não encontrei <b>entradas de ${esc(REAL.cliente)}</b> na base do Dashboard: o realizado das entradas fica zerado. Confira o nome em <code>REAL</code> no topo de <code>js/modulos/realizado_projetado.js</code>.`));
@@ -356,23 +350,16 @@
 
   /* gráficos ------------------------------------------------------------------------------------------------------------------------------------------------- */
   const cores = () => document.documentElement.classList.contains('dark')
-    ? { real: '#818cf8', proj: '#94a3b8', ent: '#34d399', sai: '#fb7185', hoje: '#fbbf24', fundo: '#000000' } : { real: '#4338ca', proj: '#64748b', ent: '#059669', sai: '#e11d48', hoje: '#b45309', fundo: '#ffffff' };
-  const hojePlugin = { id: 'rxpHoje', afterDatasetsDraw(c, a, o) {
-    if (!o || o.x == null) return; const xs = c.scales.x, ys = c.scales.y; if (!xs || !ys) return;
-    const x = xs.getPixelForValue(o.x); /* o.x já vem em unidades do eixo (0 = “Início”, i + dia/dias = dentro do mês i) */
-    if (x < xs.left - 1 || x > xs.right + 1) return;
-    const g = c.ctx; g.save(); g.strokeStyle = o.cor; g.fillStyle = o.cor; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x, ys.top); g.lineTo(x, ys.bottom); g.stroke(); g.setLineDash([]);
-    g.font = 'bold 11px ' + Chart.defaults.font.family; g.textAlign = x > xs.right - 40 ? 'right' : 'left'; g.textBaseline = 'top'; g.fillText('Hoje', x + (g.textAlign == 'left' ? 4 : -4), ys.top + 2); g.restore();
-  } };
+    ? { real: '#818cf8', proj: '#94a3b8', ent: '#34d399', sai: '#fb7185', fundo: '#000000' } : { real: '#4338ca', proj: '#64748b', ent: '#059669', sai: '#e11d48', fundo: '#ffffff' };
   function graficos() {
     Object.values(CH).forEach(c => { try { c.destroy() } catch (e) { } }); CH = {};
     if (!M || typeof Chart == 'undefined') return;
-    const e1 = document.getElementById('rxp-c1'), e2 = document.getElementById('rxp-c2'), C = cores(), G = M.G, hx = posHoje(M.ms, M.hoje), ip = M.mes.findIndex(x => x.parcial) + 1 || -1;   /* ip = posição do mês em andamento no eixo (0 = “Início”): o ponto dele é vazado, porque o realizado vai só até hoje */
-    const base = { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { ticks: { callback: v => cmp(v) } } } };
-    if (e1) CH.c1 = new Chart(e1, { type: 'line', plugins: [hojePlugin], data: { labels: G.labels, datasets: [
+    const e1 = document.getElementById('rxp-c1'), e2 = document.getElementById('rxp-c2'), C = cores(), G = M.G, ip = M.mes.findIndex(x => x.parcial) + 1 || -1;   /* ip = posição do mês em andamento no eixo (0 = “Início”): o ponto dele é vazado, porque o realizado vai só até hoje */
+    const base = { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, border: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { callback: v => cmp(v) } } } };
+    if (e1) CH.c1 = new Chart(e1, { type: 'line', data: { labels: G.labels, datasets: [
       { label: 'Realizado', data: G.saldoR, borderColor: C.real, backgroundColor: C.real, borderWidth: 3, pointRadius: 4, pointHoverRadius: 6, tension: 0, spanGaps: false, pointBorderWidth: 2, pointBorderColor: C.real, pointBackgroundColor: c => c.dataIndex === ip ? C.fundo : C.real },
       { label: 'Projetado', data: G.saldoP, borderColor: C.proj, backgroundColor: C.proj, borderWidth: 2, borderDash: [3, 5], pointRadius: 3, pointStyle: 'rectRot', tension: 0, spanGaps: false }] },
-      options: { ...base, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'line', boxWidth: 36 } }, datalabels: { display: false }, rxpHoje: { x: hx, cor: C.hoje }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
+      options: { ...base, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'line', boxWidth: 36 } }, datalabels: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
     if (e2) CH.c2 = new Chart(e2, { type: 'bar', data: { labels: M.mes.map(x => x.lb), datasets: [
       { label: 'Entradas · Projetado', data: G.entP, backgroundColor: C.ent + '55', borderColor: C.ent, borderWidth: 2 },
       { label: 'Entradas · Realizado', data: G.entR, backgroundColor: C.ent, borderColor: C.ent, borderWidth: 2 },
@@ -424,7 +411,6 @@
       r += 5; R0.height(r, 8); r++;
       filtroTxt().forEach(t => { r = E.alerta(R0, r, 2, 9, 'warn', t) });
       m.semParD.forEach(x => { r = E.alerta(R0, r, 2, 9, 'warn', 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + fn(x.v) + ')') });
-      m.semParP.forEach(x => { r = E.alerta(R0, r, 2, 9, 'warn', 'Categoria da Programação sem par no Dashboard: ' + x.k + ' (projetado ' + fn(x.v) + ')') });
       saldoAvisosTxt(m).forEach(t => { r = E.alerta(R0, r, 2, 9, 'warn', t) });
       if (m.semSaldoIni.length) r = E.alerta(R0, r, 2, 9, 'warn', 'Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ') + ': saldo projetado indisponível.');
       r = E.sec(R0, r, 2, 9, 'Dados dos gráficos'); const GR = r;
@@ -432,9 +418,9 @@
       const T1 = E.tabela(R0, GR, 2, linhas[0].map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })), m.mes.map((x, i) => [x.lb, G.saldoR[i + 1], G.saldoP[i + 1], G.entP[i], G.entR[i], G.saiP[i], G.saiR[i]]), { total: false, hh: 30 });
       r = T1.end + 1; const g1 = r; r += 16; R0.height(r, 8); r++; const g2 = r; r += 16;
       const cat = { sh: R0, r1: T1.r1, c1: 2, r2: T1.r2, c2: 2 }, sr = (nm, col, cor, t, ax) => ({ name: nm, vals: { sh: R0, r1: T1.r1, c1: col, r2: T1.r2, c2: col }, color: cor, type: t });
-      R0.chart({ kind: 'line', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, series: [sr('Realizado', 3, c.blue), sr('Projetado', 4, '7B8794')] });
+      R0.chart({ kind: 'line', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Realizado', 3, c.blue), sr('Projetado', 4, '7B8794')] });
       const sbq = m.saldos, cabSb = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo realizado)']);
-      R0.chart({ kind: 'col', title: 'Entradas vs Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, series: [sr('Entradas · Projetado', 5, 'A5D6B7'), sr('Entradas · Realizado', 6, c.grn), sr('Saídas · Projetado', 7, 'EBA7A7'), sr('Saídas · Realizado', 8, c.red)] });
+      R0.chart({ kind: 'col', title: 'Entradas vs Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Entradas · Projetado', 5, 'A5D6B7'), sr('Entradas · Realizado', 6, c.grn), sr('Saídas · Projetado', 7, 'EBA7A7'), sr('Saídas · Realizado', 8, c.red)] });
       /* saldo bancário real digitado (a origem do saldo realizado), uma linha por mês — a 1ª é o mês anterior ao período */
       r = E.sec(R0, r, 2, 9, 'Saldo bancário real digitado (fechamento do mês)');
       E.tabela(R0, r, 2, cabSb.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
@@ -477,7 +463,7 @@
         ['Saídas acumuladas', mv(K.sai.R), mv(K.sai.P), K.sai.pct == null ? '–' : pc1(K.sai.pct) + '% do projetado'],
         ['Saldo previsto no fim do quadrimestre', mv(K.prev.V), mv(K.prev.P), vv(K.prev.v)]] });
       let y = d.lastAutoTable.finalY + 10;
-      const av = [].concat(filtroTxt(), m.semParD.map(x => 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + f(x.v) + ')'), m.semParP.map(x => 'Categoria da Programação sem par no Dashboard: ' + x.k + ' (projetado ' + f(x.v) + ')'), saldoAvisosTxt(m), m.semSaldoIni.length ? ['Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ')] : []);
+      const av = [].concat(filtroTxt(), m.semParD.map(x => 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + f(x.v) + ')'), saldoAvisosTxt(m), m.semSaldoIni.length ? ['Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ')] : []);
       if (av.length) { d.setFontSize(8.5).setTextColor(180, 83, 9); av.forEach(t => { d.text('! ' + t, X, y += 11) }); d.setTextColor(0); y += 6 }
       /* gráficos como imagem (o que está na tela) */
       try {
@@ -555,6 +541,6 @@
     sdIn, sdSalva, sdDesc, sdAb(o) { SDOPEN = !!o },
     xl, pdf,
     /* ajudantes puros, para os testes */
-    calc, casar, chave, variacao, posHoje, varHtml, num, MAPA, _modelo: () => M, _saldos: () => SD, _carrega: carrega
+    calc, casar, chave, variacao, varHtml, num, MAPA, _modelo: () => M, _saldos: () => SD, _carrega: carrega
   };
 })();
