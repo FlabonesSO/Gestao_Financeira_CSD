@@ -65,7 +65,7 @@ test('CH · o botão está ligado nos 4 relatórios e o script entra no index.ht
   assert.match(idx, /data-docs-btn="fundo_reserva"[^>]*onclick="docsBtn\.abrir\('fundo_reserva'\)"/);
   /* V68: o botão fixo do Fundo de Reserva aparece para quem tem docs.ver (data-perm), não só para administrador: sem a classe adm */
   const bf = idx.match(/<button[^>]*data-docs-btn="fundo_reserva"[^>]*>/)[0]; assert.ok(/data-perm="docs\.ver"/.test(bf) && !/\badm\b/.test(bf.replace(/title="[^"]*"/, '')), 'Fundo de Reserva: data-perm="docs.ver" e sem a classe adm'); assert.match(idx, /<script src="js\/modulos\/docs_botao\.js\?v=[^"]+"><\/script>/);
-  assert.match(idx, /<meta name="csd-build" content="v72">/);
+  assert.match(idx, /<meta name="csd-build" content="v75">/);
   /* o botão antigo e o novo não aparecem juntos no REIDI */
   assert.ok(!/reidiDocs\.abrir\(\)/.test(J('modulos/reidi.js')));
 });

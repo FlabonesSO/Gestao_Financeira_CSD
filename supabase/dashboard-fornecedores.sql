@@ -42,7 +42,7 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver']::text[];
+               'docs.ver','rxp.ver']::text[];
 $$;
 
 -- quem recebe uma ação recebe junto o "ver" do mesmo relatório; remove repetidos e ordena.
@@ -74,7 +74,7 @@ begin
     execute format('alter table public.bases drop constraint %I', r.conname);
   end loop;
   alter table public.bases add constraint bases_chave_check
-    check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia'));
+    check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia', 'rxp_saldos'));
 end $$;
 
 -- 3) Quem lê e quem publica cada base ---------------------------------------------------------------------
@@ -87,6 +87,7 @@ returns boolean language sql security definer stable set search_path = public as
     when 'reidi'           then public.tem_permissao('reidi.ver')
     when 'dashboard_fornecedores' then public.tem_permissao('dash.ver') or public.tem_permissao('dash.fornecedores')
     when 'projetado_engenharia' then public.tem_permissao('dash.ver')
+    when 'rxp_saldos' then public.tem_permissao('rxp.ver')
     else false
   end;
 $$;
@@ -99,6 +100,7 @@ returns boolean language sql security definer stable set search_path = public as
     when 'reidi_config'    then public.tem_permissao('reidi.parametros')
     when 'dashboard_fornecedores' then public.tem_permissao('dash.publicar')
     when 'projetado_engenharia' then public.tem_permissao('dash.publicar')
+    when 'rxp_saldos' then public.is_admin()
     else public.is_admin()
   end;
 $$;

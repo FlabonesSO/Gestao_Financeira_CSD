@@ -33,6 +33,7 @@
 --   docs.ver             Doc Assinados: ver e abrir/baixar TODOS os documentos assinados (REIDI, Fundo de Reserva, Programação Financeira Quadrimestral e Controle N.D. e Aportes), no relatório e no botão "Doc. Assinados" de cada
 --                        relatório (as tabelas e o armazenamento são do doc-assinados.sql; as regras de leitura por permissão vêm do docs-permissao.sql). Anexar e excluir continuam SÓ do administrador.
 --                        O perfil Visualização (viewer) já nasce com o docs.ver, para ver as assinaturas de aprovação; os demais perfis só ganham se o administrador marcar.
+--   rxp.ver              Realizado x Projetado: abrir o relatório e exportar (pedido CN). Os números vêm do Dashboard (dash.ver) e da Programação Quadrimestral (fluxo.ver), cujas regras de leitura continuam valendo; nenhum perfil nasce com ele (o administrador marca em Usuários).
 --   (Usuários, Termo para assinatura e "Planilha (modelo)" do REIDI continuam exclusivos do administrador.)
 --   Quem recebe uma ação (publicar, anexar, lançar...) recebe junto a permissão de ver do mesmo relatório.
 --   O Dashboard "somente Fornecedores" NÃO lê a base completa (public.dashboard_dados): lê só a cópia com os pagamentos a fornecedores,
@@ -49,7 +50,7 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver']::text[];
+               'docs.ver','rxp.ver']::text[];
 $$;
 
 -- permissões iniciais de cada perfil (iguais ao acesso que cada perfil sempre teve)
@@ -133,6 +134,7 @@ returns boolean language sql security definer stable set search_path = public as
     when 'reidi'           then public.tem_permissao('reidi.ver')
     when 'dashboard_fornecedores' then public.tem_permissao('dash.ver') or public.tem_permissao('dash.fornecedores')
     when 'projetado_engenharia' then public.tem_permissao('dash.ver')
+    when 'rxp_saldos' then public.tem_permissao('rxp.ver')
     else false
   end;
 $$;
@@ -146,6 +148,7 @@ returns boolean language sql security definer stable set search_path = public as
     when 'reidi_config'    then public.tem_permissao('reidi.parametros')
     when 'dashboard_fornecedores' then public.tem_permissao('dash.publicar')
     when 'projetado_engenharia' then public.tem_permissao('dash.publicar')
+    when 'rxp_saldos' then public.is_admin()
     else public.is_admin()
   end;
 $$;
@@ -161,7 +164,7 @@ begin
     execute format('alter table public.bases drop constraint %I', r.conname);
   end loop;
   alter table public.bases add constraint bases_chave_check
-    check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia'));
+    check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia', 'rxp_saldos'));
 end $$;
 
 revoke execute on function public.tem_permissao(text)       from public, anon;

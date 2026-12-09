@@ -52,7 +52,7 @@ grant  execute on function public.is_leitor()   to authenticated;
 delete from public.bases where chave = 'boletim_caixa';
 alter table public.bases drop constraint if exists bases_chave_check;
 alter table public.bases add  constraint bases_chave_check
-  check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia'));   -- 'dashboard_fornecedores' = cópia do Dashboard só com a aba Saída · Fornecedores (dashboard-fornecedores.sql); 'projetado_engenharia' = saldo projetado pela Engenharia até o fim do contrato (projetado-engenharia.sql)
+  check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia', 'rxp_saldos'));   -- 'dashboard_fornecedores' = cópia do Dashboard só com a aba Saída · Fornecedores (dashboard-fornecedores.sql); 'projetado_engenharia' = saldo projetado pela Engenharia até o fim do contrato (projetado-engenharia.sql)
 
 -- o lançador lê apenas os parâmetros do REIDI (reidi_config), necessários para exibir o relatório
 drop policy if exists bases_select on public.bases;

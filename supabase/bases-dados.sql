@@ -25,7 +25,7 @@ grant  execute on function public.is_ativo() to authenticated;
 
 create table if not exists public.bases (
   chave          text primary key
-                 check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia')),
+                 check (chave in ('fundo_reserva', 'reidi', 'fluxo_projetado', 'reidi_config', 'dashboard_fornecedores', 'projetado_engenharia', 'rxp_saldos')),
   dados          jsonb       not null check (jsonb_typeof(dados) = 'object'),
   arquivo        text,
   atualizado_em  timestamptz not null default now(),

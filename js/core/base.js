@@ -1,5 +1,5 @@
 /* Base compartilhada dos módulos: lê/grava a última planilha publicada de cada módulo
-   na tabela public.bases (chaves: fundo_reserva, reidi, fluxo_projetado, reidi_config, dashboard_fornecedores, projetado_engenharia).
+   na tabela public.bases (chaves: fundo_reserva, reidi, fluxo_projetado, reidi_config, dashboard_fornecedores, projetado_engenharia, rxp_saldos — esta última é o saldo bancário real digitado pelo administrador no Realizado x Projetado: lê quem tem rxp.ver, grava só o administrador).
    Quem grava e quem lê é decidido pelo banco (RLS + permissões: pode_ler_base / pode_publicar_base). Carregado depois de supabase.js. */
 const BASE={
  T:'bases',
