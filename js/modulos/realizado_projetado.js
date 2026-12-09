@@ -423,18 +423,21 @@
     if (!M || typeof Chart == 'undefined') return;
     const e1 = document.getElementById('rxp-c1'), e2 = document.getElementById('rxp-c2'), C = cores(), G = M.G, ip = M.mes.findIndex(x => x.parcial);   /* ip = posição do mês em andamento no eixo (-1 = nenhum): o ponto dele é vazado, porque o realizado vai só até hoje */
     const base = { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, border: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { callback: v => cmp(v) } } } };
-    /* Saldo de Caixa Acumulado (pedido CS · V78): colunas lado a lado, uma dupla por mês (Projetado translúcido com borda, Realizado cheio; o realizado do mês em andamento sai mais claro porque vai só até hoje) */
+    /* valor sobre as colunas (pedidos CS · V78 e CU · V80): reais inteiros, sem R$ nem centavos, com ponto de milhar e SINAL (saldo pode ficar negativo); fica na camada externa (acima da coluna; abaixo, se negativa);
+       fonte 13 px em negrito (V80: era 10 px no Saídas Mensal); display 'auto' = em tela estreita o rótulo que bateria em outro some em vez de ficar por cima; mês sem valor (null) não leva rótulo */
+    const un = v => Math.round(Math.abs(v)).toLocaleString('pt-BR'), us = v => (v < 0 && Math.round(Math.abs(v)) > 0 ? '-' : '') + un(v), LSZ = 13;
+    const rot = fmt => ({ display: c => c.dataset.data[c.dataIndex] != null ? 'auto' : false, anchor: 'end', align: 'end', offset: 2, clip: false, color: C.tx, font: { size: LSZ, weight: 'bold' }, formatter: v => v == null ? '' : fmt(v) });
+    /* Saldo de Caixa Acumulado (pedido CS · V78): colunas lado a lado, uma dupla por mês (Projetado translúcido com borda, Realizado cheio; o realizado do mês em andamento sai mais claro porque vai só até hoje); V80: com o valor em cima de cada coluna */
     if (e1) CH.c1 = new Chart(e1, { type: 'bar', data: { labels: G.labels, datasets: [
       { label: 'Realizado', data: G.saldoR, backgroundColor: c => c.dataIndex === ip ? C.real + '88' : C.real, borderColor: C.real, borderWidth: 2 },
       { label: 'Projetado', data: G.saldoP, backgroundColor: C.proj + '55', borderColor: C.proj, borderWidth: 2 }] },
-      options: { ...base, plugins: { legend: { position: 'bottom' }, datalabels: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
+      options: { ...base, layout: { padding: { top: 30 } }, scales: { ...base.scales, y: { ...base.scales.y, grace: '8%' } }, plugins: { legend: { position: 'bottom' }, datalabels: rot(us), tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
     /* Saídas Mensal (pedido CS · V78): só saídas, projetado e realizado; o valor em reais inteiros (sem R$ nem centavos) sai acima de cada coluna; display 'auto' = em tela estreita, o rótulo que bateria em outro some em vez de ficar por cima */
-    const un = v => Math.round(Math.abs(v)).toLocaleString('pt-BR');
     if (e2) CH.c2 = new Chart(e2, { type: 'bar', data: { labels: M.mes.map(x => x.lb), datasets: [
       { label: 'Saídas · Projetado', data: G.saiP, backgroundColor: C.sai + '55', borderColor: C.sai, borderWidth: 2 },
       { label: 'Saídas · Realizado', data: G.saiR, backgroundColor: C.sai, borderColor: C.sai, borderWidth: 2 }] },
-      options: { ...base, layout: { padding: { top: 22 } }, plugins: { legend: { position: 'bottom' },
-        datalabels: { display: c => c.dataset.data[c.dataIndex] != null ? 'auto' : false, anchor: 'end', align: 'end', offset: 2, clip: false, color: C.tx, font: { size: 10, weight: 'bold' }, formatter: v => v == null ? '' : un(v) },
+      options: { ...base, layout: { padding: { top: 30 } }, plugins: { legend: { position: 'bottom' },
+        datalabels: rot(un),
         tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) } } } } });
   }
   const bloco = (id, titulo, alt) => `<div class="card"><h2 class="font-semibold mb-2">${titulo}</h2><div class="relative w-full" style="height:320px"><canvas id="${id}" role="img" aria-label="${esc(alt)}"></canvas></div></div>`;
@@ -480,10 +483,11 @@
       const G = m.G, linhas = [['Mês', 'Saldo · Realizado', 'Saldo · Projetado', 'Saídas · Projetado', 'Saídas · Realizado']];
       const T1 = E.tabela(R0, GR, 2, linhas[0].map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })), m.mes.map((x, i) => [x.lb, G.saldoR[i], G.saldoP[i], G.saiP[i], G.saiR[i]]), { total: false, hh: 30 });
       r = T1.end + 1; const g1 = r; r += 16; R0.height(r, 8); r++; const g2 = r; r += 16;
+      const LSX = 1000;   /* tamanho do valor sobre as colunas no Excel, em centésimos de ponto: 10 pt (V80; era 8 pt) */
       const cat = { sh: R0, r1: T1.r1, c1: 2, r2: T1.r2, c2: 2 }, sr = (nm, col, cor, t, ax) => ({ name: nm, vals: { sh: R0, r1: T1.r1, c1: col, r2: T1.r2, c2: col }, color: cor, type: t });
-      R0.chart({ kind: 'col', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Realizado', 3, c.blue), sr('Projetado', 4, '7B8794')] });
+      R0.chart({ kind: 'col', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [Object.assign(sr('Realizado', 3, c.blue), { labels: true, lsz: LSX }), Object.assign(sr('Projetado', 4, '7B8794'), { labels: true, lsz: LSX })] });
       const sbq = m.saldos, cabSb = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo realizado)']);
-      R0.chart({ kind: 'col', title: 'Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [Object.assign(sr('Saídas · Projetado', 5, 'EBA7A7'), { labels: true }), Object.assign(sr('Saídas · Realizado', 6, c.red), { labels: true })] });
+      R0.chart({ kind: 'col', title: 'Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [Object.assign(sr('Saídas · Projetado', 5, 'EBA7A7'), { labels: true, lsz: LSX }), Object.assign(sr('Saídas · Realizado', 6, c.red), { labels: true, lsz: LSX })] });
       /* saldo bancário real digitado (a origem do saldo realizado), uma linha por mês — a 1ª é o mês anterior ao período */
       r = E.sec(R0, r, 2, 9, 'Saldo bancário real digitado (fechamento do mês)');
       E.tabela(R0, r, 2, cabSb.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),

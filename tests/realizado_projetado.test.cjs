@@ -37,14 +37,14 @@ test('CN · menu e rota: item logo abaixo do Dashboard, liberado por rxp.ver; ro
   assert.match(m, /if\(!vis\(m0\)\)return negado\(m0\)/, 'rota protegida (Acesso negado) para quem não tem a permissão');
   assert.match(m, /if\(ATUAL=='rxp'&&window\.rxp\)rxp\.show\(\)/, 'a tela acompanha uma mudança de permissão');
 });
-test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v79', () => {
+test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v80', () => {
   const h = ler('index.html');
   assert.match(h, /<main data-view="dash"[^>]*><\/main>\s*<main data-view="rxp" class="hidden max-w-screen-2xl mx-auto px-4 py-6 space-y-6"><\/main>/);
   const pos = n => { const i = h.indexOf('js/' + n + '?v='); assert.ok(i > 0, n + ' no index'); return i };
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v79">/);
+  assert.match(h, /<meta name="csd-build" content="v80">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -391,7 +391,7 @@ test('CS · V78 · tela: gráficos Chart.js — saldo acumulado em COLUNAS (real
   assert.equal(re.borderColor, '#4338ca'); assert.equal(re.backgroundColor({ dataIndex: 2 }), '#4338ca', 'meses fechados: coluna cheia'); assert.equal(re.backgroundColor({ dataIndex: 3 }), '#4338ca88', 'dezembro (mês em andamento): coluna mais clara');
   assert.equal(pr.borderColor, '#64748b'); assert.equal(pr.backgroundColor, '#64748b55', 'projetado: translúcido com borda');
   assert.deepEqual(arr(c1.cfg.data.labels), ['set/2026', 'out/2026', 'nov/2026', 'dez/2026'], 'V77: um ponto por mês, sem o ponto "Início"'); assert.deepEqual(arr(re.data), [EXP.acc['2026-09'], EXP.acc['2026-10'], EXP.acc['2026-11'], null], 'saldo FINAL acumulado de cada mês (saldo bancário digitado); dezembro sem saldo digitado = sem coluna'); assert.deepEqual(arr(pr.data), MS.map(m => EXP.accP[m]), 'projetado = saldo acumulado da Programação em cada fim de mês');
-  assert.equal(c1.cfg.options.plugins.rxpHoje, undefined, 'V76: sem a linha "Hoje"'); assert.ok(!(c1.cfg.plugins || []).some(p => p.id == 'rxpHoje')); assert.equal(c1.cfg.options.plugins.datalabels.display, false, 'o saldo não leva valor sobre as colunas'); assert.equal(c1.cfg.options.plugins.legend.position, 'bottom');
+  assert.equal(c1.cfg.options.plugins.rxpHoje, undefined, 'V76: sem a linha "Hoje"'); assert.ok(!(c1.cfg.plugins || []).some(p => p.id == 'rxpHoje')); assert.notEqual(c1.cfg.options.plugins.datalabels.display, false, 'V80: o saldo agora leva o valor sobre as colunas (ver o teste CU · V80)'); assert.equal(c1.cfg.options.plugins.legend.position, 'bottom');
   assert.match(c1.cfg.options.plugins.tooltip.callbacks.label({ dataset: re, datasetIndex: 0, dataIndex: 3, parsed: { y: 1234.5 } }), /Realizado: .*1\.234,50 \(realizado até 08\/12, mês em andamento\)/, 'o aviso do mês em andamento continua no tooltip');
   assert.equal(c2.el.id, 'rxp-c2'); assert.equal(c2.cfg.type, 'bar'); assert.deepEqual(arr(c2.cfg.data.datasets.map(d => d.label)), ['Saídas · Projetado', 'Saídas · Realizado'], 'V78: SÓ saídas');
   assert.deepEqual(arr(c2.cfg.data.datasets[0].data), MS.map(m => projSai(m)), 'saídas projetadas (valor positivo)'); assert.deepEqual(arr(c2.cfg.data.datasets[1].data), MS.map(m => EXP.sai[m]));
@@ -431,7 +431,7 @@ test('CS · V78 · Excel e PDF seguem a tela: Var. % das saídas invertida e col
   assert.match(cod, /Var\. % = quanto o realizado ficou acima \(\+\) ou abaixo \(−\) do projetado\./); assert.match(cod, /pagou menos que o previsto = verde \(−\), pagou mais = vermelho \(\+\)/); assert.ok(!/até ±0,5%/.test(cod));
   /* Excel: gráfico de saldo em colunas; "Saídas Mensal" só com as duas séries de saída e rótulo de valor; tabela "Dados dos gráficos" só com o que os gráficos usam */
   assert.match(cod, /R0\.chart\(\{ kind: 'col', title: 'Saldo de Caixa Acumulado \(fim de cada mês\)'/); assert.ok(!/kind: 'line'/.test(cod), 'não sobrou gráfico de linha');
-  assert.match(cod, /R0\.chart\(\{ kind: 'col', title: 'Saídas Mensal'[\s\S]*?series: \[Object\.assign\(sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true \}\)\] \}\)/); assert.ok(!/Entradas vs Saídas|'Entradas · (Projetado|Realizado)'/.test(cod));
+  assert.match(cod, /R0\.chart\(\{ kind: 'col', title: 'Saídas Mensal'[\s\S]*?series: \[Object\.assign\(sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true, lsz: LSX \}\)\] \}\)/); assert.ok(!/Entradas vs Saídas|'Entradas · (Projetado|Realizado)'/.test(cod));
   assert.match(cod, /linhas = \[\['Mês', 'Saldo · Realizado', 'Saldo · Projetado', 'Saídas · Projetado', 'Saídas · Realizado'\]\]/); assert.match(cod, /\[x\.lb, G\.saldoR\[i\], G\.saldoP\[i\], G\.saiP\[i\], G\.saiR\[i\]\]/);
   /* PDF: a cor do Var. % vem do tom bom/ruim (não do sinal) e a nota do rodapé tem a regra nova */
   assert.match(cod, /t == 'bom' \? \[4, 120, 87\] : t == 'ruim' \? \[190, 18, 60\] : \[100, 116, 139\]/); assert.match(cod, /add\('\(-\) SAÍDAS', m\.lin\.sai, 1, 1\)/); assert.match(cod, /add\('   ' \+ \(l\.semPar \? '\(sem par\) ' : ''\) \+ l\.k, l, 0, 1\)/);
@@ -709,4 +709,25 @@ test('CT · V79 · teclado e acessibilidade: abas com role=tab e setas; botões 
   const t = await abre(); t.rxp.dr('P', 'sai', 0); const h = t.modal.h; assert.match(h, /role="tablist"[^>]*onkeydown="rxp\.drk\(event\)"/); assert.match(h, /role="tab" id="rxp-dt-P"[^>]*aria-controls="rxp-drp"[^>]*tabindex="0"/); assert.match(h, /id="rxp-dt-O"[^>]*tabindex="-1"/); assert.match(h, /role="tabpanel" aria-labelledby="rxp-dt-P"/);
   let ev = { key: 'ArrowRight', preventDefault() { this.p = 1 } }; t.rxp.drk(ev); assert.ok(ev.p); assert.equal(t.rxp._dr().aba, 'O'); ev = { key: 'ArrowLeft', preventDefault() { } }; t.rxp.drk(ev); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'End', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'O'); t.rxp.drk({ key: 'Home', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'x', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P');
   const src = ler('js/modulos/realizado_projetado.js'); const on = [...src.matchAll(/onclick="rxp\.dr\([^"]*"/g)].map(m => m[0]); assert.ok(on.length >= 1 && on.every(x => /^onclick="rxp\.dr\('\$\{w\}','\$\{o\.dk\}',\$\{o\.i\}\)"$/.test(x)), 'o clique só leva w, k e i (valores montados pelo módulo)');
+});
+
+/* ---------- 10) pedido CU · V80: valor em cima das colunas do saldo; valor maior no Saídas Mensal ---------- */
+test('CU · V80 · Saldo de Caixa Acumulado: valor em cima de cada coluna (reais inteiros, com sinal), mesma fonte do Saídas Mensal, que ficou maior (13 px; era 10 px)', async () => {
+  const { charts } = await abre(), [c1, c2] = charts, d1 = c1.cfg.options.plugins.datalabels, d2 = c2.cfg.options.plugins.datalabels;
+  assert.equal(d1.anchor, 'end'); assert.equal(d1.align, 'end', 'em cima da coluna (camada externa)'); assert.equal(d1.clip, false); assert.equal(d1.color, '#1e293b', 'tinta de texto, não a cor da série'); assert.equal(d1.offset, 2);
+  assert.equal(d1.font.size, 13); assert.equal(d1.font.weight, 'bold'); assert.equal(d2.font.size, 13, 'V80: o valor do Saídas Mensal passou de 10 para 13 px'); assert.equal(d2.font.weight, 'bold'); assert.equal(d1.font.size, d2.font.size, 'os dois gráficos usam o mesmo tamanho');
+  assert.equal(d1.formatter(3212653.68), '3.212.654', 'reais inteiros, com ponto de milhar, sem R$ nem centavos'); assert.equal(d1.formatter(-1234567.4), '-1.234.567', 'saldo negativo mantém o sinal'); assert.equal(d1.formatter(-0.2), '0', 'sem “-0”'); assert.equal(d1.formatter(0), '0'); assert.equal(d1.formatter(null), '');
+  assert.equal(d2.formatter(-5), '5', 'as saídas do gráfico já são positivas: o formatador delas continua sem sinal'); assert.equal(d2.formatter(187346.32), '187.346');
+  const re = c1.cfg.data.datasets[0]; assert.equal(d1.display({ dataset: re, dataIndex: 0 }), 'auto', 'rótulo que bateria em outro some em vez de ficar por cima'); assert.equal(d1.display({ dataset: re, dataIndex: 3 }), false, 'dezembro sem saldo digitado (null): sem rótulo');
+  assert.ok(c1.cfg.options.layout.padding.top >= 26 && c2.cfg.options.layout.padding.top >= 26, 'folga em cima para o rótulo maior não ser cortado'); assert.equal(c1.cfg.options.scales.y.grace, '8%', 'folga nos extremos do eixo (saldo negativo não corta o rótulo)'); assert.equal(c1.cfg.options.scales.y.grid.display, false, 'continua sem linhas de fundo');
+  assert.equal(c1.cfg.options.scales.x.grid.display, false); assert.equal(c1.cfg.options.scales.y.border.display, false); assert.equal(c2.cfg.options.scales.y.grace, undefined, 'o Saídas Mensal não muda de eixo');
+  /* o tooltip, a legenda e as cores do saldo seguem como estavam */
+  assert.equal(c1.cfg.options.plugins.legend.position, 'bottom'); assert.equal(re.borderColor, '#4338ca'); assert.ok(!('rxpHoje' in c1.cfg.options.plugins));
+});
+test('CU · V80 · Excel: os dois gráficos nativos levam o valor sobre as colunas em 10 pt (era 8 pt só no Saídas Mensal); o código tem uma constante só para o tamanho', () => {
+  const src = ler('js/modulos/realizado_projetado.js'), cod = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(cod, /const LSX = 1000;/); assert.match(cod, /sr\('Realizado', 3, c\.blue\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Projetado', 4, '7B8794'\), \{ labels: true, lsz: LSX \}\)/, 'saldo: valor nas duas séries');
+  assert.match(cod, /sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true, lsz: LSX \}\)/); assert.equal((cod.match(/lsz: LSX/g) || []).length, 4);
+  assert.match(cod, /LSZ = 13;/); assert.ok(!/size: 10, weight/.test(cod), 'sem a fonte antiga de 10 px nos rótulos');
+  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=20261209-da"/);
 });
