@@ -127,9 +127,11 @@ function ui(papel, perms, opcoes) {
     querySelector: s => s == '[data-view="nd"]' ? view : /ap-modo/.test(s) ? (S.modo ? { value: S.modo } : null) : null,
     querySelectorAll: s => /data-apv-nd/.test(s) ? S.caixas.filter(c => !/:checked/.test(s) || c.checked) : [],
     getElementById: mkEl, addEventListener() { }, activeElement: null, createElement: () => ({}), head: { appendChild() { } } };
-  const DOCA = { L: opcoes.docs || [], ok: true, REFMAX: 120, carregou: 0, async carregar() { this.carregou++; if (opcoes.docErro) throw new Error(opcoes.docErro) }, async anexar(f, cat, ref) { anexos.push({ f, cat, ref }); if (opcoes.anexarErro) throw new Error(opcoes.anexarErro); const d = { key: 'n:dNovo', id: 'dNovo', cat, ref, nome: f.name, tipo: 'application/pdf', por: 'Ana Admin', em: '2026-12-06T12:00:00Z', legado: false }; this.L = [d, ...this.L]; return d }, blob() { }, baixar() { } };
+  const DOCA = { L: opcoes.docs || [], ok: true, REFMAX: 120, carregou: 0, async carregar() { this.carregou++; if (opcoes.docErro) throw new Error(opcoes.docErro) }, async anexar(f, cat, ref, comp) { anexos.push({ f, cat, ref, comp }); if (opcoes.anexarErro) throw new Error(opcoes.anexarErro); const d = { key: 'n:dNovo', id: 'dNovo', cat, ref, nome: f.name, tipo: 'application/pdf', por: 'Ana Admin', em: '2026-12-06T12:00:00Z', comp: comp || '', legado: false }; this.L = [d, ...this.L]; return d }, blob() { }, baixar() { },
+    COMP: !!opcoes.comp };   /* V71: com opcoes.comp o DOCA do teste tem a competência (as funções puras vêm do DOCA de verdade) */
+  { const R = {}; vm.createContext(R); vm.runInContext(ler('js/core/docs_assinados_dados.js') + '\n;this.D=DOCA', Object.assign(R, { RDOC: {}, BASE: {} })); ['usaComp', 'compOk', 'fmtComp', 'deData', 'mesesOpcoes', 'competencias', 'filtra'].forEach(k => { DOCA[k] = R.D[k] }); DOCA.MES = R.D.MES; DOCA.COMP_CATS = R.D.COMP_CATS }
   const ctx = { window: {}, document: doc, PERM: P, ROLE: papel, NFV: { abrirArquivo: c => abertos.push(c) }, DOCA, console, setTimeout() { }, localStorage: { getItem: () => null, setItem() { } },
-    mo: h => { S.modal = h; S.caixas = [...h.matchAll(/<input type="checkbox" data-apv-nd value="([^"]+)"\s*(checked)?\s*>/g)].map(m => ({ value: m[1], checked: !!m[2] })); const r = h.match(/<input type="radio" name="ap-modo" value="(\w+)" checked/); S.modo = r ? r[1] : null }, closeMd: () => { S.modal = '' }, $: () => ({ style: {} }),
+    mo: h => { S.modal = h; S.caixas = [...h.matchAll(/<input type="checkbox"(?: onchange="[^"]*")? data-apv-nd value="([^"]+)"\s*(checked)?\s*>/g)].map(m => ({ value: m[1], checked: !!m[2] })); const r = h.match(/<input type="radio" name="ap-modo" value="(\w+)" checked/); S.modo = r ? r[1] : null }, closeMd: () => { S.modal = '' }, $: () => ({ style: {} }),
     dlg: (t, x, fn) => dlgs.push({ t, x, fn }), aviso: (t, er) => avisos.push({ t, er: !!er }) };
   vm.createContext(ctx);
   vm.runInContext(ler('js/core/nd_calculo.js') + '\n;this.NDC=NDC', ctx); vm.runInContext(ler('js/core/nd_dados.js') + '\n;this.NDD=NDD', ctx);
@@ -282,8 +284,46 @@ test('CK · o status novo tem tom e ícone próprios no código da tela, e o Exc
   assert.doesNotMatch(ler('js/core/nd_export.js'), /Aguardando Aprovação/, 'o texto vem do cálculo, não é repetido na exportação');
 });
 
-test('CK · versão: build v70 e scripts com o carimbo novo; o SQL novo existe e não traz dado real nem chave secreta', () => {
-  const idx = ler('index.html'); assert.match(idx, /<meta name="csd-build" content="v70">/);
-  ['nd_calculo.js', 'nd_dados.js', 'nd_aportes.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261206-cq'), f));
+test('CK · versão: scripts com o carimbo (nd_calculo/nd_dados da V70; nd_aportes foi atualizado de novo na V71); o SQL novo existe e não traz dado real nem chave secreta', () => {
+  const idx = ler('index.html');
+  ['nd_calculo.js', 'nd_dados.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261206-cq'), f));
+  assert.match(idx, /nd_aportes\.js\?v=20261208-cr/, 'nd_aportes.js: carimbo da V71 (competência na aprovação)');
   const sql = ler('supabase/nd-aprovacao.sql'); assert.match(sql, /create or replace function public\.nd_aprovar/); assert.match(sql, /create or replace function public\.nd_desaprovar/); assert.doesNotMatch(sql, /eyJ[A-Za-z0-9_-]{20,}|sb_secret|service_role.*=|password\s*=/i);
+});
+
+/* ---------------------------------------------------------------- V71 · competência do documento anexado na janela de aprovação ---------------------------------------------------------------- */
+const compSel = h => { const m = h.match(/<select id="ap-comp"[\s\S]*?<\/select>/); return m ? { opcoes: [...m[0].matchAll(/<option value="([^"]*)"/g)].map(x => x[1]), sel: (m[0].match(/<option value="([^"]*)" selected>/) || [])[1] } : null };
+
+test('CL · janela de aprovação (documento novo): pede a competência do documento e sugere a mais recente entre as NDs marcadas', async () => {
+  const A = ui(...ADM, { docs: [], comp: true }); A.nd.pinta(); await A.ac('apv-abrir', 'n1');
+  let c = compSel(A.modal); assert.ok(c, 'campo Competência presente'); assert.equal(c.sel, '2026-09', 'aberta pela ND de setembro: sugere setembro'); assert.ok(c.opcoes.includes('2026-11') && c.opcoes.includes('2026-10'), 'o mês das NDs e os vizinhos estão na lista'); assert.match(A.modal, /Competência do documento/);
+  const B = ui(...ADM, { docs: [], comp: true }); B.nd.pinta(); await B.ac('apv-abrir', ''); c = compSel(B.modal); assert.equal(c.sel, '2026-11', 'sem ND marcada: a mais recente entre as que aguardam (a de outubro já está aprovada)');
+  const C = ui(...ADM, { docs: [], comp: false }); C.nd.pinta(); await C.ac('apv-abrir', 'n1'); assert.equal(compSel(C.modal), null, 'sem o SQL docs-competencia.sql o campo não existe'); assert.doesNotMatch(C.modal, /ap-comp/);
+});
+
+test('CL · janela de aprovação: a competência sugerida acompanha as NDs marcadas, até o administrador escolher uma', async () => {
+  const T = ui(...ADM, { docs: [], comp: true }); T.nd.pinta(); await T.ac('apv-abrir', 'n1');
+  const ops = [{ value: '2026-08' }, { value: '2026-09' }, { value: '2026-10' }, { value: '2026-11' }, { value: '2026-12' }];
+  T.els['ap-comp'] = { value: '2026-09', options: ops };
+  T.S.caixas.find(x => x.value == 'n3').checked = true; T.ac('apv-sel'); assert.equal(T.els['ap-comp'].value, '2026-11', 'marcou a ND de novembro: a sugestão sobe para novembro');
+  T.S.caixas.find(x => x.value == 'n3').checked = false; T.ac('apv-sel'); assert.equal(T.els['ap-comp'].value, '2026-09', 'desmarcou: volta para setembro');
+  T.els['ap-comp'].value = '2026-12'; T.ac('apv-comp'); T.S.caixas.find(x => x.value == 'n3').checked = true; T.ac('apv-sel'); assert.equal(T.els['ap-comp'].value, '2026-12', 'depois que o administrador escolheu, a escolha dele não é trocada');
+  T.ac('apv-todas'); T.ac('apv-limpar'); assert.equal(T.els['ap-comp'].value, '2026-12');
+});
+
+test('CL · janela de aprovação: ao aprovar com documento novo a competência vai junto; competência inválida/vazia bloqueia antes de enviar', async () => {
+  const T = ui(...ADM, { docs: [], comp: true }); T.nd.pinta(); await T.ac('apv-abrir', 'n1'); T.els['ap-arq'] = { files: [{ name: 'assinada.pdf' }] }; T.els['ap-ref'] = { value: '' }; T.els['ap-comp'] = { value: '2026-10' };
+  await T.ac('apv-ok'); assert.equal(T.anexos.length, 1); assert.equal(T.anexos[0].comp, '2026-10'); assert.equal(T.anexos[0].cat, 'controle_aportes'); assert.deepEqual(limpa(T.chamadas), [{ a: 'aprovar', ids: ['n1'], doc: 'dNovo' }]);
+  for (const ruim of ['', '2026-13', 'lixo']) {
+    const U = ui(...ADM, { docs: [], comp: true }); U.nd.pinta(); await U.ac('apv-abrir', 'n1'); U.els['ap-arq'] = { files: [{ name: 'a.pdf' }] }; U.els['ap-ref'] = { value: '' }; U.els['ap-comp'] = { value: ruim }; await U.ac('apv-ok');
+    assert.match(U.els['ap-er'].textContent, /Escolha a competência do documento/, JSON.stringify(ruim)); assert.equal(U.anexos.length, 0, 'nada é anexado'); assert.equal(U.chamadas.length, 0, 'nem aprovado');
+  }
+  const V = ui(...ADM, { docs: [], comp: false }); V.nd.pinta(); await V.ac('apv-abrir', 'n1'); V.els['ap-arq'] = { files: [{ name: 'a.pdf' }] }; V.els['ap-ref'] = { value: '' }; await V.ac('apv-ok'); assert.equal(V.anexos[0].comp, undefined, 'sem o SQL: anexa como sempre, sem competência');
+});
+
+test('CL · janela de aprovação (documento da lista): cada opção mostra a competência do documento quando o recurso está instalado', async () => {
+  const docs = DOCS().map(d => d.id == 'dA' ? { ...d, comp: '2026-09' } : d.id == 'dB' ? { ...d, comp: '' } : { ...d, comp: '' });
+  const A = ui(...ADM, { docs, comp: true }); A.nd.pinta(); await A.ac('apv-abrir', 'n1');
+  assert.match(A.modal, /nd-assinada-A\.pdf · Ref\.: Termo 01 · Competência Setembro\/2026 · anexado em/); assert.doesNotMatch(A.modal, /nd-assinada-B\.pdf[^<]*Competência/, 'sem competência: não mostra nada');
+  const B = ui(...ADM, { docs, comp: false }); B.nd.pinta(); await B.ac('apv-abrir', 'n1'); assert.doesNotMatch(B.modal, /Competência Setembro/);
 });

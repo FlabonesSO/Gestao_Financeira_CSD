@@ -6,6 +6,8 @@
    Dados: DOCA (js/core/docs_assinados_dados.js) · visualizador: NFV (js/core/nf_visualizador.js) · janela: mo()/closeMd() (js/modulos/usuarios.js).
    Pedido CI (V68): quem tem a permissão "docs.ver" (Usuários › Doc Assinados · Visualizar o relatório; o perfil Visualização já vem com ela) abre o relatório e VÊ/BAIXA os documentos das 4 categorias em
    modo SOMENTE LEITURA: sem "＋ Anexar documento" e sem "🗑 Excluir". Anexar e excluir continuam só do administrador (o banco também barra: supabase/doc-assinados.sql + docs-permissao.sql).
+   Pedido CL (V71): documentos do Controle N.D. e Aportes têm COMPETÊNCIA (mês/ano). Aqui, ao anexar nessa categoria, o administrador escolhe a competência (campo que só aparece para ela e só com o SQL
+   docs-competencia.sql instalado) e cada linha mostra a competência; a busca também a encontra. O filtro por período (De/Até) e a correção da competência ficam na janela "✍️ Doc. Assinados" do relatório.
    O item do menu aparece para quem tem docs.ver (main.js: perm:'docs.ver') e o banco só entrega a lista e os arquivos a administrador ou a quem tem docs.ver. */
 (() => {
   'use strict';
@@ -27,6 +29,7 @@
     CONF = null,                           /* key do documento que espera a confirmação de exclusão */
     SEL = [],                              /* arquivos escolhidos na janela de anexar: { f: File, er: 'texto do problema' | '' } */
     DMSG = null,                           /* mensagens da janela de anexar: { er: ['linhas'] } */
+    ULT = '',                              /* V71 · última competência escolhida ao anexar (vira a sugestão do próximo) */
     TOK = 0, LIGADO = false;               /* LIGADO: o clique da página já foi ligado (a página pode ser refeita ao trocar de usuário) */
 
   const quando = d => 'Anexado' + (d.por ? ' por ' + d.por : '') + (d.em ? ' em ' + BASE.fdh(d.em) : ''),
@@ -34,7 +37,7 @@
     /* documentos da aba aberta, já filtrados pela busca */
     visiveis = () => {
       const q = sem(Q).trim().split(/\s+/).filter(Boolean);
-      return DOCA.L.filter(d => (ABA == 'todos' || d.cat == ABA) && (!q.length || q.every(t => sem([d.nome, d.ref, DOCA.rotCat(d.cat), d.por].join(' ')).includes(t))))
+      return DOCA.L.filter(d => (ABA == 'todos' || d.cat == ABA) && (!q.length || q.every(t => sem([d.nome, d.ref, DOCA.rotCat(d.cat), d.por, d.comp ? DOCA.fmtComp(d.comp) + ' ' + DOCA.fmtComp(d.comp, true) : ''].join(' ')).includes(t))))
     },
     nomeAba = () => ABA == 'todos' ? 'Todos' : DOCA.rotCat(ABA);
 
@@ -70,7 +73,7 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="text-2xl shrink-0" aria-hidden="true">${img ? '🖼️' : '📄'}</span>
         <div class="min-w-0 mr-auto flex-1 basis-48">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium truncate max-w-full" title="${esc(d.nome)}" data-nome>${esc(d.nome)}</span>${ABA == 'todos' ? `<span class="shrink-0 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 text-xs font-medium" data-cat-chip>${esc(DOCA.rotCat(d.cat))}</span>` : ''}</div>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium truncate max-w-full" title="${esc(d.nome)}" data-nome>${esc(d.nome)}</span>${ABA == 'todos' ? `<span class="shrink-0 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 text-xs font-medium" data-cat-chip>${esc(DOCA.rotCat(d.cat))}</span>` : ''}${d.comp && DOCA.COMP ? `<span class="shrink-0 rounded-full bg-slate-500/10 text-slate-700 dark:text-slate-300 px-2 py-0.5 text-xs font-medium" data-comp title="Competência">${esc(DOCA.fmtComp(d.comp))}</span>` : ''}</div>
           ${d.ref ? `<div class="text-sm text-slate-700 dark:text-slate-300 break-words" data-ref><span class="text-slate-500">Referência:</span> ${esc(d.ref)}</div>` : ''}
           <div class="text-xs text-slate-500" data-meta>${esc(detalhe(d))}${d.legado ? ' · <span data-legado title="Anexado antes pelo botão Doc. Assinados do REIDI">anexo anterior do REIDI</span>' : ''}</div></div>
         ${conf ? '' : `<button type="button" class="btn" data-a="ver" data-id="${k}" ${off}>👁 Abrir</button><button type="button" class="btn2" data-a="baixar" data-id="${k}" ${off}>⬇ Baixar</button>${admin() ? `<button type="button" class="btn2 text-rose-600 dark:text-rose-400" data-a="pedir" data-id="${k}" ${off}>🗑 Excluir</button>` : ''}`}
@@ -185,6 +188,7 @@
       <div class="space-y-3">
         <div><label class="block text-sm font-medium mb-1" for="docs-cat">Categoria</label>
           <select id="docs-cat" class="inp w-full"><option value="">Selecione a categoria…</option>${DOCA.CATS.map(c => `<option value="${c.id}" ${c.id == pre ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+        <div id="docs-comp-box"></div>
         <div><label class="block text-sm font-medium mb-1" for="docs-ref">Referência <span class="font-normal text-slate-500">(opcional)</span></label>
           <input id="docs-ref" type="text" class="inp w-full" maxlength="${DOCA.REFMAX}" placeholder="Ex.: Termo 001/2026 · NF 00000004" autocomplete="off"></div>
         <div><div class="flex flex-wrap items-center gap-x-3 gap-y-2"><button type="button" id="docs-esc" class="btn2" data-a="escolher">📎 Escolher arquivos</button>
@@ -194,8 +198,18 @@
         <div id="docs-dst" role="status" aria-live="polite" class="space-y-2"></div></div>
       <div class="flex justify-end gap-2 mt-4"><button type="button" id="docs-cancel" class="btn2" data-a="cancelar">Cancelar</button><button type="button" id="docs-ok" class="btn" data-a="enviar">Anexar documento</button></div></div>`);
     $id('mdb').style.maxWidth = '36rem';
-    const r = $id('docs-dlg'); r.addEventListener('click', dClique); $id('docs-f').addEventListener('change', e => escolhidos(e.target));
-    dDesenha(); r.focus()
+    const r = $id('docs-dlg'); r.addEventListener('click', dClique); $id('docs-f').addEventListener('change', e => escolhidos(e.target)); r.addEventListener('change', e => { if (e.target && e.target.id == 'docs-cat') compBox() });
+    compBox(); dDesenha(); r.focus()
+  }
+
+  /* V71 · campo Competência: só para a categoria que usa (Controle N.D. e Aportes) e só com o SQL instalado; o valor escolhido sobrevive a trocas de categoria */
+  function compBox() {
+    const box = $id('docs-comp-box'); if (!box) return;
+    const cat = $id('docs-cat') ? $id('docs-cat').value : '', v = $id('docs-comp') ? $id('docs-comp').value : '';
+    if (!(DOCA.COMP && DOCA.usaComp(cat))) { box.innerHTML = ''; return }
+    const h = new Date(), hoje = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), sel = DOCA.compOk(v) ? v : DOCA.compOk(ULT) ? ULT : hoje;
+    box.innerHTML = `<label class="block text-sm font-medium mb-1" for="docs-comp">Competência <span class="font-normal text-slate-500">(mês a que o documento se refere)</span></label>
+      <select id="docs-comp" class="inp w-full">${DOCA.mesesOpcoes(DOCA.L.map(d => d.comp).concat([sel])).map(m => `<option value="${m}" ${m == sel ? 'selected' : ''}>${esc(DOCA.fmtComp(m))}</option>`).join('')}</select>`
   }
 
   function dClique(e) {
@@ -217,12 +231,13 @@
   async function envia() {
     if (BUSY || !admin() || CARGA != 'ok') return;
     const cat = $id('docs-cat').value, ref = $id('docs-ref').value, v = SEL.filter(s => !s.er); if (!v.length) return;
-    const er = DOCA.validar(v[0].f, cat, ref);   /* categoria e referência (o arquivo já foi conferido ao escolher) */
-    if (er) { DMSG = { er: [er] }; dDesenha(); const f = DOCA.CATS.some(c => c.id == cat) ? $id('docs-ref') : $id('docs-cat'); if (f) f.focus(); return }
+    const cmp = DOCA.COMP && DOCA.usaComp(cat) ? ($id('docs-comp') ? $id('docs-comp').value : '') : undefined;   /* indefinido = categoria sem competência */
+    const er = DOCA.validar(v[0].f, cat, ref, cmp);   /* categoria, referência e competência (o arquivo já foi conferido ao escolher) */
+    if (er) { DMSG = { er: [er] }; dDesenha(); const f = !DOCA.CATS.some(c => c.id == cat) ? $id('docs-cat') : cmp !== undefined && !DOCA.compOk(cmp) ? $id('docs-comp') : $id('docs-ref'); if (f) f.focus(); return }
     BUSY = true; DMSG = null; MSG = null; CONF = null; const falhas = []; let ok = 0;
     for (let i = 0; i < v.length; i++) {
       PROG = 'Enviando ' + (i + 1) + ' de ' + v.length + ': ' + v[i].f.name; dDesenha(); desenha();
-      try { await DOCA.anexar(v[i].f, cat, ref); ok++; SEL = SEL.filter(s => s !== v[i]) } catch (e) { falhas.push(v[i].f.name + ': ' + ((e && e.message) || String(e))) }
+      try { await DOCA.anexar(v[i].f, cat, ref, cmp); ok++; SEL = SEL.filter(s => s !== v[i]); if (cmp) ULT = cmp } catch (e) { falhas.push(v[i].f.name + ': ' + ((e && e.message) || String(e))) }
     }
     PROG = ''; BUSY = false; await recarrega();
     const m = ok ? (ok == 1 ? 'Documento anexado' : ok + ' documentos anexados') + ' em ' + DOCA.rotCat(cat) + '.' : '';
