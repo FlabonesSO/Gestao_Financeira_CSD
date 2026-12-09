@@ -832,6 +832,7 @@
       ENTRADAS = lançamentos de entrada (cls = 'ent') só do cliente informado (o mesmo critério do quadro de entradas “TECON SALVADOR S/A” deste relatório: nome sem acento, caixa e pontuação), em qualquer conta;
       SAÍDAS   = só o que a aba Saída · Fornecedores conta (FOR), e só das contas informadas (o código da conta é comparado só pelos dígitos, sem zeros à esquerda). Sem cliente ou sem contas, o filtro correspondente não se aplica.
     Devolve { ok, vazio, ate: última data da base, em: publicada em, meses: { 'AAAA-MM': { ent, sai, nEnt, nSai } }, cats: { 'AAAA-MM': { categoria: saída } }, plano: [categorias do Plano],
+              lanc: [{ t: 'ent'|'sai', m: 'AAAA-MM', d: data, f: cliente/fornecedor, h: histórico, ti: título, pa: parcela, tp: TP, c: categoria do Plano, co: conta, bk: banco, v: valor da base }] (pedido CT · V79: os lançamentos contados acima),
               fonte: { cliente, contas: [{ c, achou: tem lançamento nessa conta na base }], nEnt: nº de entradas do cliente na base, nSai: nº de saídas de fornecedores nas contas, hcv: a base tem a coluna CLASSIFICACAO } }.
     Os meses são os que a base cobre (mesma lista do relatório). Sem permissão do dashboard ou com erro, { ok:false, erro/motivo }. */
  async function rxpCarga(c){const r=await c.from(TB).select('dados,arquivo,atualizado_em').eq('id',1).maybeSingle();if(r.error)throw r.error;const d=r.data;
@@ -844,14 +845,16 @@
   const r0=R,i0=IV;R=RA.slice();IV=IV0.slice();
   try{const kc=s=>N(s).replace(/[^a-z0-9]/g,''),cli=o.cliente?kc(o.cliente):'',cts=(o.contas||[]).map(nc).filter(Boolean),
     okE=r=>cls(r)=='ent'&&(!cli||kc(nome(r))==cli),okS=r=>FOR(r)&&(!cts.length||cts.includes(nc(r[9]))),
-    meses={},cats={},achou={};let nEnt=0,nSai=0;
+    meses={},cats={},achou={},lanc=[];let nEnt=0,nSai=0;
+   /* pedido CT · V79: os lançamentos que formam esses valores (para clicar no Realizado e ver a tabela): só os que a regra acima contou, com a categoria do Plano e o banco da conta. v = valor como está na base (positivo; entrada soma, saída subtrai) */
+   const lc=(r,t,m)=>lanc.push({t,m,d:r[1],f:nome(r),h:r[3],ti:r[7],pa:r[8],tp:r[6],c:cat(r),co:r[9],bk:bnk(r),v:r[5]});
    R.concat(IV).forEach(r=>{meses[mes(r[1])]??={ent:0,sai:0,nEnt:0,nSai:0}});
    R.forEach(r=>{const m=mes(r[1]),b=meses[m],k=nc(r[9]);if(cts.includes(k))achou[k]=true;
-    if(okE(r)){b.ent+=r[5];b.nEnt++;nEnt++}
-    else if(okS(r)){b.sai+=r[5];b.nSai++;nSai++;const g=cats[m]??={},t=cat(r);g[t]=(g[t]||0)+r[5]}});
+    if(okE(r)){b.ent+=r[5];b.nEnt++;nEnt++;lc(r,'ent',m)}
+    else if(okS(r)){b.sai+=r[5];b.nSai++;nSai++;const g=cats[m]??={},t=cat(r);g[t]=(g[t]||0)+r[5];lc(r,'sai',m)}});
    Object.values(meses).forEach(b=>{b.ent=r2(b.ent);b.sai=r2(b.sai)});
    Object.values(cats).forEach(g=>Object.keys(g).forEach(k=>{g[k]=r2(g[k])}));
-   return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
+   return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,lanc,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
     fonte:{cliente:o.cliente||'',contas:(o.contas||[]).map(x=>({c:x,achou:!!achou[nc(x)]})),nEnt,nSai,hcv:!!HCV}}}
   finally{R=r0;IV=i0}}
  window.dash={rxp:rxpLe,confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},

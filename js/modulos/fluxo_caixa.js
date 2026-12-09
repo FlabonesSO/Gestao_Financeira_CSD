@@ -488,7 +488,7 @@
   }
 
   /* ---------- ações ---------- */
-  /* LEITOR do Realizado x Projetado (pedido CN) — SOMENTE LEITURA: não desenha nada e não grava nada. Devolve o MESMO fluxo que a tela mostra (flow() sobre os meses de colsPer()), com o saldo inicial por mês, as entradas,
+  /* LEITOR do Realizado x Projetado (pedido CN) — SOMENTE LEITURA: não desenha nada e não grava nada. Devolve (além dos lançamentos itens e das entradas por semana entSem, pedido CT · V79) o MESMO fluxo que a tela mostra (flow() sobre os meses de colsPer()), com o saldo inicial por mês, as entradas,
      as saídas por categoria (as 15 do fluxo e as que vierem a mais) e o saldo acumulado, mais a lista de meses da base e o período padrão (o publicado ou os 4 primeiros meses). Carrega a base como a tela
      (sem base na memória baixa a publicada; com base, só confere o carimbo). Com rascunho aberto (administrador que importou e ainda não publicou) vale o rascunho, igual à tela.
      de/ate ('AAAA-MM') fora da base caem no período padrão. Sem base: { ok:true, vazio:true }; erro de leitura (ex.: sem permissão fluxo.ver): { ok:false, erro }. */
@@ -507,7 +507,9 @@
     if (!B || !ML.length) return { ok: true, vazio: true, rascunho: !!PEND };
     const pub = perPub(), pd = padrao(), a = de && ML.includes(de) ? de : pd.de; let z = ate && ML.includes(ate) ? ate : pd.ate; if (z < a) z = a;
     const ms = ML.filter(m => m >= a && m <= z);
-    return { ok: true, vazio: false, rascunho: !!PEND, em: META, ML: ML.slice(), pub: pub ? { de: pub.de, ate: pub.ate, em: pub.em || '' } : null, padrao: { de: pd.de, ate: pd.ate }, de: a, ate: z, meses: ms, R: flow(colsPer(ms)), cats0: CATS0.slice() }
+    return { ok: true, vazio: false, rascunho: !!PEND, em: META, ML: ML.slice(), pub: pub ? { de: pub.de, ate: pub.ate, em: pub.em || '' } : null, padrao: { de: pd.de, ate: pd.ate }, de: a, ate: z, meses: ms, R: flow(colsPer(ms)), cats0: CATS0.slice(),
+      /* pedido CT · V79 (Realizado x Projetado: clicar no Projetado): os lançamentos dos meses pedidos (Protheus s:'P' e Outras Fontes s:'O', já com a categoria) e as entradas lançadas em ⚙ Parâmetros, por semana de cada mês */
+      itens: IT.filter(x => ms.includes(x.d.slice(0, 7))).map(x => ({ ...x })), entSem: Object.fromEntries(ms.map(m => [m, colsMes(m).map((c, i) => ({ a: c.a, b: c.b, v: r2(ent(m)[i] || 0) }))])) }
   }
   window.fluxo = {
     rxp: rxpLe, parse, show() { try { VIEW.dataset.ok = 1 } catch (e) { } render(); nuvem() }, confere, parm, parmOk, dr, xl,

@@ -6,8 +6,9 @@
    PERMISSÃO: rxp.ver (js/core/permissoes.js; supabase/rxp-permissao.sql). Sem ela, rota e menu mandam para “Acesso negado” (main.js: go()); show() confere de novo.
    CRUZAMENTO: mês + categoria. A referência são as categorias da Programação (as 15 do fluxo e as que vierem a mais). Os nomes do Dashboard (Plano de Naturezas) são comparados sem acento, maiúsculas e pontuação;
    o que ainda não bater entra em MAPA (logo abaixo). O que continuar sem par aparece num aviso em âmbar e vira linha própria “⚠ sem par” na tabela (o total das saídas continua fechando com o Dashboard).
-   SINAIS: saídas aparecem NEGATIVAS (como na Programação), então a mesma fórmula serve para tudo: Var. % = (Realizado − Projetado) ÷ |Projetado| × 100 — positivo é sempre melhor que o projetado
-   (entrada ou saldo maior; saída menor), negativo é pior. Dentro de ±0,5% = em equilíbrio; Projetado = 0 ou mês sem realizado = “–” (sem cálculo).
+   VAR. % (pedido CS · V78): quanto o realizado ficou acima (+) ou abaixo (−) do projetado, em %. Entradas e saldos: (Realizado − Projetado) ÷ |Projetado| × 100, maior = VERDE, menor = VERMELHO.
+   SAÍDAS (a linha “(−) SAÍDAS” e as categorias; aparecem NEGATIVAS, como na Programação): a conta é sobre o valor pago — (|Realizado| − |Projetado|) ÷ |Projetado| × 100 —, então pagou MENOS que o previsto = −x% VERDE
+   e pagou MAIS = +x% VERMELHO. Sem faixa de equilíbrio: só fica neutro (cinza) quando realizado e projetado são iguais no centavo. Projetado = 0 ou mês sem realizado = “–” (sem cálculo).
    PERÍODO: o da Programação (publicado pelo administrador ou os 4 primeiros meses), com De/Até em chips .flt e js/core/periodo.js (PER) para normalizar; a escolha vale só na tela da pessoa.
    REALIZADO (pedido CO · V74) = só o que a REAL (logo abaixo) manda ler do relatório “Dashboard Financeiro”: ENTRADAS = os recebimentos do cliente REAL.cliente (TECON SALVADOR S/A), em qualquer conta; SAÍDAS = só o que a
    aba “Saída · Fornecedores” conta (critério CLASSIFICACAO = FORNECEDORES), e só das contas REAL.contas (Principal 13010565 e Beop 13010584). Rendimentos, transferências e as demais entradas e saídas ficam de fora.
@@ -17,9 +18,13 @@
    PERÍODO do realizado é entradas − saídas desse filtro, então inicial + período pode diferir do acumulado (a diferença é o que o banco movimentou fora do filtro: rendimentos, transferências, outras contas).
    MÊS FECHADO = já terminou e a base do Dashboard o cobre inteiro; o mês corrente (ou o último da base) é “parcial” (o administrador pode digitar o saldo de hoje nele, ou deixar em branco).
    TOTAL ACUMULADO = soma dos meses COM realizado (projetado dos mesmos meses, para comparar o que é comparável); sem nenhum mês realizado, o projetado do período inteiro. No saldo, é o do último mês com saldo digitado.
-   Gráficos: Chart.js (Saldo de Caixa Acumulado e Entradas vs Saídas Mensal), sem linhas de grade nem de borda de fundo e sem a linha “Hoje” (pedido CQ · V76). Tabela: cabeçalho, 1ª coluna e rolagem fixos; ordenação pelos botões de js/core/tabelas_ordenacao.js (só as categorias; os saldos ficam no lugar).
+   Gráficos: Chart.js (Saldo de Caixa Acumulado e Saídas Mensal), sem linhas de grade nem de borda de fundo e sem a linha “Hoje” (pedido CQ · V76). Tabela: cabeçalho, 1ª coluna e rolagem fixos; ordenação pelos botões de js/core/tabelas_ordenacao.js (só as categorias; os saldos ficam no lugar).
+   SEM CARTÕES (pedido CT · V79): a tela não tem mais os 4 cartões (saldo atual, entradas e saídas acumuladas, saldo previsto); nem o Excel nem o PDF os trazem.
+   LANÇAMENTOS (pedido CT · V79): na tabela, clicar no valor — Projetado ou Realizado — de ENTRADAS, (−) SAÍDAS ou de uma categoria abre a lista dos lançamentos que formam aquele valor (mês ou Total acumulado),
+   com a MESMA soma e o MESMO sinal da célula e a conferência “confere com a tabela”. Realizado = lançamentos do Dashboard (dash.rxp().lanc: os mesmos que a regra do REAL contou); Projetado = lançamentos da
+   Programação (fluxo.rxp().itens), em duas abas — Protheus e Outras fontes; as entradas projetadas não são lançamentos: abrem a lista semanal de ⚙ Parâmetros (fluxo.rxp().entSem). Saldos não abrem (são digitados ou calculados).
    Exportar: Excel (js/core/xlsx_pro.js + xlsx_rel.js) e PDF (jsPDF + autotable); o Excel traz também o quadro dos saldos bancários digitados.
-   MÓDULO ISOLADO: expõe só window.rxp. Usa de js/core: $, f, N, PERM, PER, CRT, XP/XR, LOGO/LR, saveAs, Chart, jspdf e negado (main.js). */
+   MÓDULO ISOLADO: expõe só window.rxp. Usa de js/core: $, f, N, PERM, PER, XP/XR, LOGO/LR, saveAs, Chart, jspdf e negado (main.js). */
 (() => {
   'use strict';
   const VIEW = document.querySelector('[data-view="rxp"]'); if (!VIEW) return;
@@ -45,7 +50,7 @@
   const contasTxt = () => REAL.contas.map(x => x.n + ' ' + x.c).join(' e '), realTxt = () => 'entradas de ' + REAL.cliente + ' · saídas da aba Saída · Fornecedores (contas ' + contasTxt() + ')';
   /* =============================================================================================================================================================== */
 
-  const LS = 'csd_rxp_v1', LIM = 0.5; /* LIM = faixa de equilíbrio da Var. % (± 0,5%) */
+  const LS = 'csd_rxp_v1';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     pad = n => String(n).padStart(2, '0'), r2 = v => { const a = Math.abs(+v || 0), x = Math.round(+(a * 100).toPrecision(15)) / 100; return x === 0 ? 0 : v < 0 ? -x : x },
     eom = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate(), fimMes = m => m + '-' + pad(eom(m)),
@@ -76,11 +81,18 @@
   }
 
   /* ---------- Var. % ---------- */
-  /* (Realizado − Projetado) ÷ |Projetado| × 100. null = sem cálculo (sem realizado, sem projetado ou projetado zero). t: 'up' (melhor), 'down' (pior) ou 'eq' (até ±0,5%) */
-  function variacao(real, proj) {
+  /* Var. % do realizado sobre o projetado. null = sem cálculo (sem realizado, sem projetado ou projetado zero).
+     Entradas e saldos: (R − P) ÷ |P| × 100. Saídas (saida = true; valores NEGATIVOS): (|R| − |P|) ÷ |P| × 100 = −(R − P) ÷ |P| × 100, ou seja, positivo = pagou MAIS que o previsto.
+     t: 'bom' (verde: entrou/sobrou mais, ou pagou menos), 'ruim' (vermelho) ou 'eq' (iguais no centavo: único caso neutro, não há faixa de tolerância).
+     p vem com 1 casa; se arredondar para 0,0 mas houver diferença, vem com 2 casas (mínimo 0,01) para a seta e a cor nunca ficarem com “0,0%” enganoso. */
+  function variacao(real, proj, saida) {
     if (real == null || proj == null || !isFinite(real) || !isFinite(proj) || Math.abs(proj) < .005) return null;
-    const p = (real - proj) / Math.abs(proj) * 100, a = Math.abs(p);
-    return { p: Math.round(p * 10) / 10, t: a <= LIM ? 'eq' : p > 0 ? 'up' : 'down' };
+    const d = real - proj;
+    if (Math.abs(d) < .005) return { p: 0, t: 'eq' };
+    const p = (saida ? -d : d) / Math.abs(proj) * 100;
+    let q = Math.round(p * 10) / 10;
+    if (q === 0) q = (p < 0 ? -1 : 1) * Math.max(Math.round(Math.abs(p) * 100) / 100, .01);
+    return { p: q, t: d > 0 ? 'bom' : 'ruim' };
   }
 
   /* ---------- modelo: junta o projetado (Programação) e o realizado (Dashboard) ----------
@@ -102,13 +114,14 @@
     const WA = mes.map((x, i) => x.acc != null ? i : -1).filter(i => i >= 0), ja = WA.length ? WA[WA.length - 1] : -1;
     /* categorias: referência = as da Programação; as do Dashboard sem par viram linha própria */
     const refK = new Map(F.CT.map(k => [chave(k), k])), L = {}, ordem = [];
-    const linha = (k, semPar) => L[k] || (ordem.push(k), L[k] = { k, semPar: !!semPar, P: ms.map(() => 0), R: mes.map(x => x.tem ? 0 : null) });
+    const linha = (k, semPar) => L[k] || (ordem.push(k), L[k] = { k, semPar: !!semPar, dn: [], P: ms.map(() => 0), R: mes.map(x => x.tem ? 0 : null) });   /* dn = nomes das categorias do Dashboard que caem nesta linha (para abrir os lançamentos do Realizado · pedido CT) */
     F.CT.forEach(k => { const l = linha(k); l.P = ms.map((_, i) => ng(r2(F.cat[k][i]))) });
     const semPar = {}, plano = new Set((D && D.plano) || []), vistos = new Set();
     mes.forEach((x, i) => {
       if (!x.tem) return;
       Object.entries(dc[x.m] || {}).forEach(([nome, v]) => {
         vistos.add(nome); const ref = casar(nome, refK); const l = ref ? linha(ref) : linha(nome, true);
+        if (!l.dn.includes(nome)) l.dn.push(nome);
         if (!ref) semPar[nome] = r2((semPar[nome] || 0) + v);
         l.R[i] = r2(l.R[i] - v) || 0;
       });
@@ -131,24 +144,12 @@
     lin.sai.T = { P: soma(lin.sai.P, TI), R: hasW ? soma(lin.sai.R, W) : null };
     lin.sal.T = { P: soma(lin.sal.P, TI), R: hasW ? soma(lin.sal.R, W) : null };
     lin.acc.T = ja >= 0 ? { P: lin.acc.P[ja], R: lin.acc.R[ja] } : { P: lin.acc.P[iL], R: null };   /* saldo: o do último mês com saldo digitado (e o projetado desse mesmo mês) */
-    /* cartões */
-    /* previsto no fim do período = saldo bancário do último mês FECHADO com saldo digitado + a variação projetada dali até o fim (sem saldo digitado de mês fechado: sem previsão) */
-    const fe = mes.map((x, i) => x.fechado && x.acc != null ? i : -1).filter(i => i >= 0), ifc = fe.length ? fe[fe.length - 1] : -1, last = n - 1, accL = lin.acc.P[last];
-    let previsto = null;
-    if (accL != null && ifc >= 0 && lin.acc.P[ifc] != null) previsto = r2(mes[ifc].acc + accL - lin.acc.P[ifc]);
-    const K = {
-      atual: { R: ja >= 0 ? mes[ja].acc : null, P: ja >= 0 ? lin.acc.P[ja] : null, m: ja >= 0 ? ms[ja] : null, ate: base, parcial: ja >= 0 && mes[ja].parcial },
-      ent: { R: hasW ? lin.ent.T.R : null, P: lin.ent.T.P }, sai: { R: hasW ? -lin.sai.T.R : null, P: -lin.sai.T.P },
-      prev: { V: previsto, P: accL, fechadoAte: ifc >= 0 ? ms[ifc] : null }
-    };
-    K.atual.v = variacao(K.atual.R, K.atual.P); K.prev.v = variacao(K.prev.V, K.prev.P);
-    K.ent.pct = K.ent.R == null || Math.abs(K.ent.P) < .005 ? null : K.ent.R / K.ent.P * 100; K.sai.pct = K.sai.R == null || Math.abs(K.sai.P) < .005 ? null : K.sai.R / K.sai.P * 100;
     const semSaldoIni = ms.filter((m, i) => F.acc[i] == null);
-    /* gráficos: ponto “Início” (saldo inicial do 1º mês) + um ponto por mês (saldo no fim do mês) */
+    /* gráficos (pedido CR · V77): um ponto por mês do período = SALDO FINAL ACUMULADO do mês (realizado = saldo bancário digitado; projetado = saldo acumulado da Programação). Sem o ponto “Início” */
     const G = {
-      labels: ['Início'].concat(mes.map(x => x.lb)),
-      saldoR: [mes[0].ini].concat(mes.map(x => x.acc)),
-      saldoP: [lin.ini.P[0]].concat(lin.acc.P),
+      labels: mes.map(x => x.lb),
+      saldoR: mes.map(x => x.acc),
+      saldoP: lin.acc.P.slice(),
       entP: lin.ent.P, entR: lin.ent.R, saiP: lin.sai.P.map(ng), saiR: lin.sai.R.map(v => v == null ? null : ng(v))
     };
     /* saldos bancários digitados: o que a tela, o Excel e os avisos precisam (ant = mês anterior ao período; dig = valores por conta e total de cada mês mostrado) */
@@ -156,11 +157,11 @@
     const saldos = { ant, cod, dig, algum: fs(ant).algum || ms.some(m => fs(m).algum), antV: fs(ant).v,
       falta: mes.filter(x => x.fechado && x.acc == null).map(x => ({ m: x.m, lb: x.lb, falta: fs(x.m).falta, algum: fs(x.m).algum })),
       antFalta: fs(ant).falta, antPrecisa: (mes[0].tem || mes[0].acc != null) && fs(ant).v == null };
-    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, K, G, semParD, semSaldoIni, saldos, hoje, base, jw, ja };
+    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, G, semParD, semSaldoIni, saldos, hoje, base, jw, ja };
   }
 
   /* ---------- estado ---------- */
-  let S = { de: '', ate: '', pub: '' }, P = null, D = null, M = null, ERR = '', SEM = null, LOAD = false, OPEN = false, CH = {}, STAMP = '', PUBLICADO = false;
+  let S = { de: '', ate: '', pub: '' }, P = null, D = null, M = null, ERR = '', SEM = null, LOAD = false, OPEN = true, CH = {}, STAMP = '', PUBLICADO = false;
   /* saldo bancário digitado: SD = o que está gravado ({ s: { 'AAAA-MM': { conta: valor } }, em, ok }); DRAFT = o que o administrador digitou e ainda não salvou (id do campo → texto); SDMSG = recado do quadro; SDOPEN = quadro aberto (null = decide sozinho) */
   let SD = { s: {}, em: '', ok: true, erro: '' }, DRAFT = {}, SDMSG = null, SDOPEN = null, SALVANDO = false;
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS)) || {}) } catch (e) { }
@@ -218,38 +219,26 @@
 
   /* ---------- peças de tela ---------- */
   const SPC = '<span aria-hidden="true" style="width:.5rem;height:.5rem;flex-shrink:0"></span>';
+  /* % da variação: 1 casa; 2 casas quando a diferença é menor que 0,1% (nunca mostra “0,0%” para valores diferentes) */
+  const pcv = p => { const a = Math.abs(p); return (a > 0 && a < .1 ? a.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : pc1(a)) };
   const varHtml = v => {
     if (!v) return '<span class="text-slate-400">–</span><span class="sr-only"> sem variação calculada</span>';
-    if (v.t == 'eq') return '<span class="text-slate-500 dark:text-slate-400">– 0,0%</span><span class="sr-only"> em equilíbrio</span>';
-    const up = v.t == 'up';
-    return `<span class="font-semibold ${up ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}"><span aria-hidden="true">${up ? '▲' : '▼'}</span> ${up ? '+' : '−'}${pc1(Math.abs(v.p))}%</span><span class="sr-only"> ${up ? 'acima' : 'abaixo'} do projetado</span>`;
+    if (v.t == 'eq') return '<span class="text-slate-500 dark:text-slate-400">0,0%</span><span class="sr-only"> igual ao projetado</span>';
+    const bom = v.t == 'bom', alta = v.p > 0;   /* cor = bom/ruim para o caixa; seta e sinal = o realizado ficou acima (▲ +) ou abaixo (▼ −) do projetado */
+    return `<span class="font-semibold ${bom ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}"><span aria-hidden="true">${alta ? '▲' : '▼'}</span> ${alta ? '+' : '−'}${pcv(v.p)}%</span><span class="sr-only"> ${alta ? 'acima' : 'abaixo'} do projetado (${bom ? 'melhor' : 'pior'} para o caixa)</span>`;
   };
-  const varTxt = v => !v ? '–' : v.t == 'eq' ? '0,0%' : (v.p > 0 ? '+' : '-') + pc1(Math.abs(v.p)) + '%';
+  const varTxt = v => !v ? '–' : v.t == 'eq' ? '0,0%' : (v.p > 0 ? '+' : '-') + pcv(v.p) + '%';
   const sv = v => v == null ? '' : ` data-sort-value="${Math.round(v * 100)}"`; /* valor de ordenação em centavos (sem ponto/vírgula: o ordenador lê como número) */
   const sd = v => v == null ? '' : ` data-sort-value="${Math.round(v.p * 100)}"`;
   const nz = (v, ok) => v == null ? '<span class="text-slate-400">–</span><span class="sr-only">sem realizado</span>' : Math.abs(v) < .005 ? '<span class="text-slate-400">0,00</span>' : fn(v);
   const neg = v => v != null && v < -.005 ? ' text-rose-600 dark:text-rose-400' : '';
-
-  function cartoes(m) {
-    const K = m.K, $v = v => v == null ? '–' : f(v), cor = v => v != null && v < -.005 ? 'text-rose-600 dark:text-rose-400' : '',
-      at = K.atual, mAt = at.m ? PER.lb(at.m) : '', pct = v => v == null ? '–' : pc1(v) + '%';
-    const c1 = CRT.kpi({ t: 'Saldo atual', v: $v(at.R), c: cor(at.R), ic: 'banco', tom: 'ind', mx: 1.5,
-      s: at.R == null ? 'Sem saldo bancário digitado no período' : `Projetado: <b>${$v(at.P)}</b> · ${varHtml(at.v)}<br>Saldo bancário real de ${esc(mAt)}${at.parcial ? ' (mês em andamento)' : ''}` });
-    const c2 = CRT.kpi({ t: 'Entradas acumuladas', v: $v(K.ent.R), ic: 'sobe', tom: 'ver', mx: 1.5,
-      s: K.ent.R == null ? 'Sem realizado no período' : `<b>${pct(K.ent.pct)}</b> do projetado (${$v(K.ent.P)})` });
-    const c3 = CRT.kpi({ t: 'Saídas acumuladas', v: $v(K.sai.R), ic: 'desce', tom: 'verm', mx: 1.5,
-      s: K.sai.R == null ? 'Sem realizado no período' : `<b>${pct(K.sai.pct)}</b> do projetado (${$v(K.sai.P)})` });
-    const pv = K.prev, c4 = CRT.kpi({ t: 'Saldo previsto no fim do quadrimestre', v: $v(pv.V), c: cor(pv.V), ic: 'bandeira', tom: 'amb', mx: 1.5,
-      s: pv.V == null ? 'Sem saldo bancário digitado de um mês fechado' : `Projetado: <b>${$v(pv.P)}</b> · ${varHtml(pv.v)}<br>Saldo bancário de ${esc(PER.lb(pv.fechadoAte))} + variação projetada dos meses seguintes` });
-    return `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" id="rxp-cards">${c1}${c2}${c3}${c4}</div>`;
-  }
 
   /* avisos do saldo bancário digitado (HTML para a tela e texto simples para o Excel e o PDF) */
   const contasN = (cods) => cods.map(c => { const k = REAL.contas.find(y => y.c == c); return k ? k.n + ' ' + c : c }).join(' e ');
   function saldoAvisos(m) {
     const sb = m.saldos, A = [], adm = PERM.admin;
     if (SD && !SD.ok) A.push({ h: `⚠ Não consegui ler os <b>saldos bancários digitados</b> (${esc(SD.erro)}). Se ainda não rodou <code>supabase/rxp-saldos.sql</code> no Supabase, rode (veja o COMO_ATUALIZAR.txt).`, t: 'Não consegui ler os saldos bancários digitados (' + SD.erro + ')' });
-    if (!sb.algum) { A.push({ h: '⚠ Ainda não há <b>saldo bancário real</b> digitado para este período: o saldo realizado fica “–”. ' + (adm ? 'Digite no quadro “Saldo bancário real” logo abaixo dos cartões.' : 'Peça ao administrador para digitar o saldo de banco de cada mês.'), t: 'Sem saldo bancário real digitado para o período: saldo realizado indisponível.' }); return A }
+    if (!sb.algum) { A.push({ h: '⚠ Ainda não há <b>saldo bancário real</b> digitado para este período: o saldo realizado fica “–”. ' + (adm ? 'Digite no quadro “Saldo bancário real” logo abaixo dos avisos.' : 'Peça ao administrador para digitar o saldo de banco de cada mês.'), t: 'Sem saldo bancário real digitado para o período: saldo realizado indisponível.' }); return A }
     if (sb.falta.length) { const l = sb.falta.map(x => x.lb + (x.algum ? ' (falta ' + contasN(x.falta) + ')' : '')); A.push({ h: `⚠ Falta o <b>saldo bancário real</b> de ${l.map(esc).join(', ')}: o saldo realizado desse mês fica “–” (vale a soma das duas contas, só com as duas digitadas).${adm ? '' : ' Peça ao administrador para digitar.'}`, t: 'Falta o saldo bancário real de ' + l.join(', ') }) }
     if (sb.antPrecisa) A.push({ h: `⚠ Falta o saldo bancário de <b>${esc(PER.lb(sb.ant))}</b> (mês anterior ao período)${sb.antFalta.length < sb.cod.length ? ' — falta ' + esc(contasN(sb.antFalta)) : ''}: é o saldo inicial de ${esc(PER.lb(m.ms[0]))}.`, t: 'Falta o saldo bancário de ' + PER.lb(sb.ant) + ' (mês anterior ao período), que é o saldo inicial de ' + PER.lb(m.ms[0]) });
     return A;
@@ -322,54 +311,135 @@
     const w = T.W.length ? T.W : null, ate = T.parcialAte;
     grp('Total acumulado', w ? ` <span class="block text-[10px] font-normal normal-case tracking-normal text-slate-500">${esc(PER.lb(mes[w[0]].m))}${w.length > 1 ? ' a ' + esc(PER.lb(ate)) : ''}</span>` : ` <span class="block text-[10px] font-normal normal-case tracking-normal text-slate-500">período inteiro (sem realizado)</span>`);
     const cel = (p, r, o = {}) => { /* três células: Projetado | Realizado | Var. % */
-      const v = variacao(r, p), bg = o.tot ? ' bg-slate-50 dark:bg-slate-900' : '', bl = o.bl ? ' border-l-2 border-slate-300 dark:border-slate-700' : '', bb = ' border-b border-slate-200 dark:border-slate-800';
-      const cp = o.sai || o.cat ? neg(p) : neg(p), cr = neg(r), b = o.b ? ' font-bold' : '';
-      return `<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums${bg}${bl}${bb}${b}${cp}"${sv(p)}>${p == null ? '<span class="text-slate-400">–</span><span class="sr-only">sem projetado</span>' : nz(p)}</td>`
-        + `<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums${bg}${bb}${b}${cr}"${sv(r)}>${nz(r)}</td>`
+      const v = variacao(r, p, !!(o.sai || o.cat)), bg = o.tot ? ' bg-slate-50 dark:bg-slate-900' : '', bl = o.bl ? ' border-l-2 border-slate-300 dark:border-slate-700' : '', bb = ' border-b border-slate-200 dark:border-slate-800';
+      const cp = neg(p), cr = neg(r), b = o.b ? ' font-bold' : '';
+      /* pedido CT · V79: Entradas, Saídas e as categorias abrem os lançamentos ao clicar no valor (Projetado ou Realizado); saldos não (são digitados ou calculados). Sem valor (– ou 0,00) não há o que abrir */
+      const bt = (w, v, t) => o.dk != null && v != null && Math.abs(v) >= .005
+        ? `<button type="button" class="rxp-dr rounded px-1 -mx-1 underline decoration-dotted decoration-slate-400 underline-offset-2 hover:bg-indigo-500/10 hover:decoration-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" data-dr="${w}" onclick="rxp.dr('${w}','${o.dk}',${o.i})" title="${t}" aria-label="${t}: ${fn(v)}">${nz(v)}</button>` : nz(v);
+      return `<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums${bg}${bl}${bb}${b}${cp}"${sv(p)}>${p == null ? '<span class="text-slate-400">–</span><span class="sr-only">sem projetado</span>' : bt('P', p, 'Ver os lançamentos do projetado (Protheus e Outras fontes)')}</td>`
+        + `<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums${bg}${bb}${b}${cr}"${sv(r)}>${bt('R', r, 'Ver os lançamentos do realizado (Dashboard)')}</td>`
         + `<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums${bg}${bb}"${sd(v)}>${varHtml(v)}</td>`;
     };
     const FC = 'sticky left-0 z-10 px-3 py-1 whitespace-nowrap border-b border-slate-200 dark:border-slate-800';
     const row = (titulo, L, o = {}) => `<tr class="${o.bg || ''}"><td class="${FC} ${o.bg ? 'bg-slate-100 dark:bg-slate-800' : 'bg-white dark:bg-black'} ${o.b ? 'font-bold' : ''} ${o.c || ''}">${titulo}</td>`
-      + mes.map((x, i) => cel(L.P[i], L.R[i], { b: o.b, bl: 1, sai: o.sai })).join('') + cel(L.T.P, L.T.R, { b: 1, bl: 1, tot: 1, sai: o.sai }) + '</tr>';
+      + mes.map((x, i) => cel(L.P[i], L.R[i], { b: o.b, bl: 1, sai: o.sai, dk: o.dk, i })).join('') + cel(L.T.P, L.T.R, { b: 1, bl: 1, tot: 1, sai: o.sai, dk: o.dk, i: -1 }) + '</tr>';
     let b = '';
     b += row('SALDO INICIAL', m.lin.ini, { b: 1, c: 'text-indigo-600 dark:text-indigo-300' });
-    b += row('(+) ENTRADAS <span class="font-normal text-xs text-slate-500">(NF líquida de sinal e retenção)</span>', m.lin.ent, { b: 1, c: 'text-emerald-700 dark:text-emerald-400' });
-    b += row(`<button type="button" id="rxp-tg" class="inline-block w-5 text-center rounded hover:bg-indigo-500/20" aria-expanded="${OPEN}" title="Expandir ou recolher as categorias de saída" onclick="rxp.tg()">${OPEN ? '▾' : '▸'}</button>(−) SAÍDAS`, m.lin.sai, { b: 1, bg: 'bg-slate-100 dark:bg-slate-800', sai: 1 });
-    m.cats.forEach(l => {
+    b += row('(+) ENTRADAS <span class="font-normal text-xs text-slate-500">(NF líquida de sinal e retenção)</span>', m.lin.ent, { b: 1, c: 'text-emerald-700 dark:text-emerald-400', dk: 'ent' });
+    b += row(`<button type="button" id="rxp-tg" class="inline-block w-5 text-center rounded hover:bg-indigo-500/20" aria-expanded="${OPEN}" title="Expandir ou recolher as categorias de saída" onclick="rxp.tg()">${OPEN ? '▾' : '▸'}</button>(−) SAÍDAS`, m.lin.sai, { b: 1, bg: 'bg-slate-100 dark:bg-slate-800', sai: 1, dk: 'sai' });
+    m.cats.forEach((l, ci) => {
       const zero = !l.semPar && !l.T.P && !(l.T.R) && !l.P.some(v => v) && !l.R.some(v => v);
       b += `<tr data-sub="1" class="${OPEN ? '' : 'hidden'}"><td class="${FC} bg-white dark:bg-black pl-8 ${l.semPar ? 'text-amber-700 dark:text-amber-300' : zero ? 'text-slate-500' : ''}">${l.semPar ? '<span title="Categoria do Dashboard sem par na Programação (veja o aviso em âmbar)">⚠ ' + esc(l.k) + ' <span class="text-[10px]">(sem par)</span></span>' : esc(l.k)}</td>`
-        + m.mes.map((x, i) => cel(l.P[i], l.R[i], { bl: 1, cat: 1 })).join('') + cel(l.T.P, l.T.R, { bl: 1, tot: 1, cat: 1 }) + '</tr>';
+        + m.mes.map((x, i) => cel(l.P[i], l.R[i], { bl: 1, cat: 1, dk: 'c' + ci, i })).join('') + cel(l.T.P, l.T.R, { bl: 1, tot: 1, cat: 1, dk: 'c' + ci, i: -1 }) + '</tr>';
     });
     b += row('SALDO DO PERÍODO', m.lin.sal, { b: 1, bg: 'bg-slate-100 dark:bg-slate-800' });
     b += row('SALDO ACUMULADO', m.lin.acc, { b: 1, c: 'text-indigo-600 dark:text-indigo-300' });
     /* a tabela não tem <tbody> de rodapé: o ordenador só mexe nas categorias (linhas entre “(−) SAÍDAS” e “SALDO DO PERÍODO”) */
-    return `<div class="card p-0"><div class="px-4 pt-4 pb-2"><h2 class="font-semibold">Fluxo de Caixa · ${esc(PER.lb(S.de))}${S.de == S.ate ? '' : ' a ' + esc(PER.lb(S.ate))}</h2></div>
+    return `<div class="card p-0"><div class="px-4 pt-4 pb-2"><h2 class="font-semibold">Fluxo de Caixa · ${esc(PER.lb(S.de))}${S.de == S.ate ? '' : ' a ' + esc(PER.lb(S.ate))}</h2>
+      <p id="rxp-dica" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Clique num valor de <b>Entradas</b>, <b>Saídas</b> ou de uma categoria, no <b>Projetado</b> (Protheus e Outras fontes) ou no <b>Realizado</b> (Dashboard), para ver os lançamentos que o formam.</p></div>
       <div id="rxp-tw" class="overflow-auto max-h-[72vh] relative rounded-b-2xl" tabindex="0" role="region" aria-label="Tabela Fluxo de Caixa: realizado x projetado, com rolagem horizontal"><table id="rxp-tab" class="w-full text-[13px] border-separate border-spacing-0"><caption class="sr-only">Fluxo de caixa por mês e total acumulado: valor projetado, valor realizado e variação percentual. Saídas aparecem com sinal negativo.</caption>
       <thead><tr>${h1}</tr><tr>${h2}</tr></thead><tbody>${b}</tbody></table></div></div>`;
   }
 
+  /* lançamentos por trás de cada valor (pedido CT · V79) ----------------------------------------------------------------------------------------------------- */
+  /* PURO (testável): o que a janela mostra ao clicar num valor da tabela.
+     w = 'R' (Realizado: lançamentos do Dashboard que a regra do REAL contou) | 'P' (Projetado: lançamentos da Programação, em duas listas — Protheus 'P' e Outras fontes 'O'; nas ENTRADAS não há lançamento
+         individual, só o que o administrador lançou em ⚙ Parâmetros, por semana: lista 'E')
+     k = 'ent' | 'sai' | 'c<n>' (n = posição da categoria em m.cats) · i = posição do mês (−1 = coluna “Total acumulado”: os MESMOS meses que a coluna soma — W no realizado, TI no projetado).
+     Os valores têm o MESMO sinal da célula (saídas negativas); soma = Σ da lista e ok = confere com a célula (1 centavo de tolerância). Célula sem valor (– ou 0,00) = null (nada a abrir). */
+  function lancamentos(m, Pf, Dd, w, k, i) {
+    if (!m || (w != 'R' && w != 'P')) return null;
+    const ci = /^c(\d+)$/.exec(k || ''), l = k == 'ent' ? m.lin.ent : k == 'sai' ? m.lin.sai : ci ? m.cats[+ci[1]] : null;
+    if (!l || !Number.isInteger(i) || (i >= 0 && !m.mes[i])) return null;
+    const tot = i < 0, alvo = tot ? l.T[w] : l[w][i];
+    if (alvo == null || Math.abs(alvo) < .005) return null;
+    const idx = tot ? (w == 'R' ? m.T.W : m.T.TI) : [i], ms = idx.map(j => m.mes[j].m), set = new Set(ms),
+      rot = tot ? 'Total acumulado · ' + PER.lb(ms[0]) + (ms.length > 1 ? ' a ' + PER.lb(ms[ms.length - 1]) : '') : PER.lb(ms[0]),
+      nome = k == 'ent' ? '(+) Entradas' : k == 'sai' ? '(−) Saídas' : l.k,
+      ord = (a, b) => { const x = a.d || a.a || '', y = b.d || b.a || ''; return x < y ? -1 : x > y ? 1 : Math.abs(b.v) - Math.abs(a.v) };
+    let L;
+    if (w == 'R') {
+      L = { R: ((Dd && Dd.lanc) || []).filter(x => set.has(x.m) && (k == 'ent' ? x.t == 'ent' : x.t == 'sai' && (k == 'sai' || l.dn.includes(String(x.c))))).map(x => ({ ...x, v: x.t == 'ent' ? x.v : ng(x.v) })) };
+    } else if (k == 'ent') {
+      L = { E: [] }; ms.forEach(mm => (((Pf && Pf.entSem) || {})[mm] || []).forEach((c, n) => { if (Math.abs(c.v) >= .005) L.E.push({ m: mm, n: n + 1, a: c.a, b: c.b, v: c.v }) }));
+    } else {
+      const A = ((Pf && Pf.itens) || []).filter(x => set.has(x.d.slice(0, 7)) && (k == 'sai' || x.c == l.k)).map(x => ({ ...x, v: ng(x.v) }));
+      L = { P: A.filter(x => x.s == 'P'), O: A.filter(x => x.s == 'O') };
+    }
+    Object.values(L).forEach(a => a.sort(ord));
+    const todos = [].concat(...Object.values(L)), soma = r2(todos.reduce((t, x) => t + x.v, 0));
+    return { w, k, i, tot, rot, ms, nome, alvo, L, abas: Object.keys(L), soma, n: todos.length, ok: Math.abs(soma - alvo) < .015 };
+  }
+  let DR = null;   /* janela aberta: { d: resultado de lancamentos(), aba: lista mostrada, q: texto do filtro } */
+  const ABA_N = { P: 'Protheus', O: 'Outras fontes' };
+  /* colunas de cada lista: t = título, g = valor (ordenar e filtrar), h = célula em HTML, r = alinhada à direita */
+  function colunas(d, a) {
+    const txt = (t, g) => ({ t, g, h: x => { const v = g(x); return `<td class="px-2 py-1 max-w-[260px] truncate" title="${esc(v)}">${esc(v) || '—'}</td>` } }),
+      dta = (t, g) => ({ t, g, h: x => `<td class="px-2 py-1 whitespace-nowrap">${brd(g(x))}</td>` }),
+      val = { t: 'Valor (R$)', r: 1, g: x => x.v, h: x => `<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap${neg(x.v)}">${fn(x.v)}</td>` },
+      ct = d.k == 'sai' ? [txt('Categoria', x => x.c)] : [];   /* a coluna Categoria só aparece em “todas as categorias” (Saídas) */
+    if (a == 'P') return [dta('Vencimento', x => x.d), txt('Fornecedor', x => x.f), txt('Título', x => (x.tp + ' ' + x.t).trim()), txt('Histórico', x => x.h), ...ct, val];
+    if (a == 'O') return [dta('Data prevista', x => x.d), txt('Fornecedor', x => x.f), txt('Setor', x => x.se), txt('Responsável', x => x.rs), txt('Status', x => x.h), ...ct, val];
+    if (a == 'E') return [txt('Mês', x => PER.lb(x.m)), txt('Semana', x => 'Semana ' + x.n), txt('Período', x => brd(x.a) + ' a ' + brd(x.b)), val];
+    return [dta('Data', x => x.d), txt('Cliente / Fornecedor', x => x.f), txt('Histórico', x => x.h), txt('Título', x => [x.tp, x.ti].filter(Boolean).join(' ') + (x.pa ? ' · parc. ' + x.pa : '')), ...ct, txt('Conta', x => [x.bk, x.co].filter(Boolean).join(' · ')), val];
+  }
+  const drKey = () => 'rxp-dr-' + DR.aba + (DR.d.k == 'sai' ? 'c' : '');
+  /* corpo da janela (o que muda com o filtro e com a ordem): tabela + nota; o texto do filtro fica fora, para não perder o foco ao digitar */
+  function drCorpo() {
+    const d = DR.d, aba = DR.aba, C = colunas(d, aba), all = d.L[aba], q = N(DR.q || '').trim(),
+      F = q ? all.filter(x => N(C.map(c => c.g(x)).concat(fn(x.v)).join(' ')).includes(q)) : all,
+      A = window.ORDT ? ORDT.order(F, drKey(), C.map(c => c.g)) : F, vazio = q ? 'Nenhum lançamento com esse texto.' : 'Nenhum lançamento ' + (aba == 'P' ? 'do Protheus' : aba == 'O' ? 'de Outras fontes' : '') + ' neste valor.';
+    return `<div class="overflow-auto" style="max-height:50vh"><table class="w-full text-xs whitespace-nowrap" data-tab="rxpdr${aba}" data-sort-key="${drKey()}"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${C.map(c => `<th class="px-2 py-1 ${c.r ? 'text-right' : 'text-left'}">${c.t}</th>`).join('')}</tr></thead>
+      <tbody>${A.slice(0, 600).map(x => '<tr class="border-t border-slate-200 dark:border-slate-800">' + C.map(c => c.h(x)).join('') + '</tr>').join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">${vazio}</td></tr>`}</tbody></table></div>`
+      + (A.length > 600 ? `<p class="text-xs text-slate-500 mt-1">Mostrando os 600 primeiros de ${A.length} lançamentos${q ? ' filtrados' : ''}: use o filtro acima para achar o que procura.</p>` : '')
+      + (q ? `<p class="text-xs text-slate-500 mt-1" id="rxp-drf">Filtro: ${F.length} de ${all.length} lançamento(s) · soma <b class="tabular-nums">${fn(F.reduce((t, x) => t + x.v, 0))}</b></p>` : '');
+  }
+  function drHtml() {
+    const d = DR.d, aba = DR.aba, sub = a => d.L[a].reduce((t, x) => t + x.v, 0), W = d.w == 'R';
+    const fonte = W ? 'Realizado: lançamentos do Dashboard Financeiro — ' + realTxt() + '.'
+      : d.k == 'ent' ? 'Projetado: entradas lançadas em ⚙ Parâmetros da Programação Financeira, por semana (as entradas não vêm do Protheus nem de Outras fontes).'
+        : 'Projetado: lançamentos da Programação Financeira — Protheus (TOTVS) e Outras fontes.';
+    const tc = a => `<button type="button" role="tab" id="rxp-dt-${a}" data-aba="${a}" aria-selected="${aba == a}" aria-controls="rxp-drp" tabindex="${aba == a ? 0 : -1}" class="px-3 py-1.5 rounded-lg text-sm font-medium text-left border ${aba == a ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}" onclick="rxp.dra('${a}')">${ABA_N[a]}<span class="block text-[11px] font-normal ${aba == a ? 'text-indigo-100' : 'text-slate-500'}">${d.L[a].length} lançamento(s) · ${fn(sub(a))}</span></button>`;
+    return `<h2 class="text-lg font-bold mb-1">${esc(d.nome)} · ${W ? 'Realizado' : 'Projetado'}</h2>
+      <p class="text-sm text-slate-500 mb-1" id="rxp-drt">${esc(d.rot)} · ${d.n} lançamento(s) · total <b class="tabular-nums${neg(d.soma)}">${fn(d.soma)}</b> ${d.ok ? '<span class="text-emerald-600 dark:text-emerald-400">✔ confere com a tabela</span>' : '<span class="text-rose-600 dark:text-rose-400">⚠ diferença de ' + fn(r2(d.soma - d.alvo)) + ' em relação à tabela (' + fn(d.alvo) + ')</span>'}</p>
+      <p class="text-xs text-slate-500 mb-3">${esc(fonte)}</p>
+      ${d.abas.length > 1 ? `<div role="tablist" aria-label="Origem dos lançamentos" class="flex flex-wrap gap-2 mb-3" onkeydown="rxp.drk(event)">${d.abas.map(tc).join('')}</div>` : ''}
+      <div class="mb-2"><input id="rxp-drq" type="search" class="inp w-full" placeholder="🔍 Filtrar esta lista (fornecedor, histórico, categoria, valor…)" aria-label="Filtrar os lançamentos" autocomplete="off" oninput="rxp.drq(this.value)" value="${esc(DR.q)}"></div>
+      <div id="rxp-drp"${d.abas.length > 1 ? ` role="tabpanel" aria-labelledby="rxp-dt-${aba}"` : ''}><div id="rxp-drc">${drCorpo()}</div></div>
+      <div class="flex justify-end mt-3"><button class="btn2" onclick="closeMd()">Fechar</button></div>`;
+  }
+  document.addEventListener('report-sort', e => { if (e.detail && String(e.detail.key).startsWith('rxp-dr-') && DR) { const c = document.getElementById('rxp-drc'); if (c) c.innerHTML = drCorpo() } });
+  function abreLanc(w, k, i) {
+    const d = lancamentos(M, P, D, w, k, +i); if (!d) return;
+    DR = { d, aba: d.abas.includes('P') ? (d.L.P.length || !d.L.O.length ? 'P' : 'O') : d.abas[0], q: '' };
+    mo('<div id="rxp-drw">' + drHtml() + '</div>'); const wd = document.getElementById('mdb'); if (wd) wd.style.maxWidth = d.k == 'ent' && d.w == 'P' ? '44rem' : d.w == 'R' || d.k == 'sai' ? '80rem' : '66rem';
+  }
+
   /* gráficos ------------------------------------------------------------------------------------------------------------------------------------------------- */
   const cores = () => document.documentElement.classList.contains('dark')
-    ? { real: '#818cf8', proj: '#94a3b8', ent: '#34d399', sai: '#fb7185', fundo: '#000000' } : { real: '#4338ca', proj: '#64748b', ent: '#059669', sai: '#e11d48', fundo: '#ffffff' };
+    ? { real: '#818cf8', proj: '#94a3b8', ent: '#34d399', sai: '#fb7185', fundo: '#000000', tx: '#e2e8f0' } : { real: '#4338ca', proj: '#64748b', ent: '#059669', sai: '#e11d48', fundo: '#ffffff', tx: '#1e293b' };
   function graficos() {
     Object.values(CH).forEach(c => { try { c.destroy() } catch (e) { } }); CH = {};
     if (!M || typeof Chart == 'undefined') return;
-    const e1 = document.getElementById('rxp-c1'), e2 = document.getElementById('rxp-c2'), C = cores(), G = M.G, ip = M.mes.findIndex(x => x.parcial) + 1 || -1;   /* ip = posição do mês em andamento no eixo (0 = “Início”): o ponto dele é vazado, porque o realizado vai só até hoje */
+    const e1 = document.getElementById('rxp-c1'), e2 = document.getElementById('rxp-c2'), C = cores(), G = M.G, ip = M.mes.findIndex(x => x.parcial);   /* ip = posição do mês em andamento no eixo (-1 = nenhum): o ponto dele é vazado, porque o realizado vai só até hoje */
     const base = { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, border: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { callback: v => cmp(v) } } } };
-    if (e1) CH.c1 = new Chart(e1, { type: 'line', data: { labels: G.labels, datasets: [
-      { label: 'Realizado', data: G.saldoR, borderColor: C.real, backgroundColor: C.real, borderWidth: 3, pointRadius: 4, pointHoverRadius: 6, tension: 0, spanGaps: false, pointBorderWidth: 2, pointBorderColor: C.real, pointBackgroundColor: c => c.dataIndex === ip ? C.fundo : C.real },
-      { label: 'Projetado', data: G.saldoP, borderColor: C.proj, backgroundColor: C.proj, borderWidth: 2, borderDash: [3, 5], pointRadius: 3, pointStyle: 'rectRot', tension: 0, spanGaps: false }] },
-      options: { ...base, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'line', boxWidth: 36 } }, datalabels: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
+    /* Saldo de Caixa Acumulado (pedido CS · V78): colunas lado a lado, uma dupla por mês (Projetado translúcido com borda, Realizado cheio; o realizado do mês em andamento sai mais claro porque vai só até hoje) */
+    if (e1) CH.c1 = new Chart(e1, { type: 'bar', data: { labels: G.labels, datasets: [
+      { label: 'Realizado', data: G.saldoR, backgroundColor: c => c.dataIndex === ip ? C.real + '88' : C.real, borderColor: C.real, borderWidth: 2 },
+      { label: 'Projetado', data: G.saldoP, backgroundColor: C.proj + '55', borderColor: C.proj, borderWidth: 2 }] },
+      options: { ...base, plugins: { legend: { position: 'bottom' }, datalabels: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
+    /* Saídas Mensal (pedido CS · V78): só saídas, projetado e realizado; o valor em reais inteiros (sem R$ nem centavos) sai acima de cada coluna; display 'auto' = em tela estreita, o rótulo que bateria em outro some em vez de ficar por cima */
+    const un = v => Math.round(Math.abs(v)).toLocaleString('pt-BR');
     if (e2) CH.c2 = new Chart(e2, { type: 'bar', data: { labels: M.mes.map(x => x.lb), datasets: [
-      { label: 'Entradas · Projetado', data: G.entP, backgroundColor: C.ent + '55', borderColor: C.ent, borderWidth: 2 },
-      { label: 'Entradas · Realizado', data: G.entR, backgroundColor: C.ent, borderColor: C.ent, borderWidth: 2 },
       { label: 'Saídas · Projetado', data: G.saiP, backgroundColor: C.sai + '55', borderColor: C.sai, borderWidth: 2 },
       { label: 'Saídas · Realizado', data: G.saiR, backgroundColor: C.sai, borderColor: C.sai, borderWidth: 2 }] },
-      options: { ...base, plugins: { legend: { position: 'bottom' }, datalabels: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) } } } } });
+      options: { ...base, layout: { padding: { top: 22 } }, plugins: { legend: { position: 'bottom' },
+        datalabels: { display: c => c.dataset.data[c.dataIndex] != null ? 'auto' : false, anchor: 'end', align: 'end', offset: 2, clip: false, color: C.tx, font: { size: 10, weight: 'bold' }, formatter: v => v == null ? '' : un(v) },
+        tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) } } } } });
   }
   const bloco = (id, titulo, alt) => `<div class="card"><h2 class="font-semibold mb-2">${titulo}</h2><div class="relative w-full" style="height:320px"><canvas id="${id}" role="img" aria-label="${esc(alt)}"></canvas></div></div>`;
-  function altSaldo(m) { return 'Gráfico de linhas do saldo de caixa acumulado, realizado e projetado, de ' + PER.lb(S.de) + ' a ' + PER.lb(S.ate) + '. ' + m.mes.map((x, i) => x.lb + ': projetado ' + (m.lin.acc.P[i] == null ? 'sem saldo' : f(m.lin.acc.P[i])) + (x.tem ? ', realizado ' + f(x.acc) : ', sem realizado')).join('; ') + '.' }
-  function altBarras(m) { return 'Gráfico de barras de entradas e saídas por mês, realizado e projetado. ' + m.mes.map((x, i) => x.lb + ': entradas projetadas ' + f(m.lin.ent.P[i]) + (x.tem ? ', realizadas ' + f(x.ent) : ', sem realizado') + '; saídas projetadas ' + f(-m.lin.sai.P[i]) + (x.tem ? ', realizadas ' + f(x.sai) : '')).join('; ') + '.' }
+  function altSaldo(m) { return 'Gráfico de colunas do saldo de caixa acumulado no fim de cada mês, realizado e projetado, de ' + PER.lb(S.de) + ' a ' + PER.lb(S.ate) + '. ' + m.mes.map((x, i) => x.lb + ': projetado ' + (m.lin.acc.P[i] == null ? 'sem saldo' : f(m.lin.acc.P[i])) + (x.tem ? ', realizado ' + f(x.acc) : ', sem realizado')).join('; ') + '.' }
+  function altBarras(m) { return 'Gráfico de colunas das saídas por mês, projetadas e realizadas, com o valor acima de cada coluna. ' + m.mes.map((x, i) => x.lb + ': saídas projetadas ' + f(-m.lin.sai.P[i]) + (x.tem ? ', realizadas ' + f(x.sai) : ', sem realizado')).join('; ') + '.' }
 
   /* tela ------------------------------------------------------------------------------------------------------------------------------------------------------ */
   const msg = (t, tom) => `<div class="card py-10 text-center" id="rxp-msg"><div class="text-4xl mb-2">⚖️</div><p class="${tom == 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300'} max-w-2xl mx-auto">${t}</p></div>`;
@@ -380,7 +450,7 @@
     if (P && P.ok && P.vazio) return msg('A Programação Financeira Quadrimestral ainda não tem base publicada: sem o projetado não há o que comparar.');
     if (!M) return msg('Sem dados para mostrar.');
     return fonte() + avisos(M) + (D && D.vazio ? '<div class="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm" role="status">⚠ O Dashboard ainda não tem base publicada: o realizado aparece como “–”.</div>' : '')
-      + cartoes(M) + quadroSaldos(M) + bloco('rxp-c1', 'Saldo de Caixa Acumulado', altSaldo(M)) + bloco('rxp-c2', 'Entradas vs Saídas Mensal', altBarras(M)) + tabela(M);
+      + quadroSaldos(M) + bloco('rxp-c1', 'Saldo de Caixa Acumulado', altSaldo(M)) + bloco('rxp-c2', 'Saídas Mensal', altBarras(M)) + tabela(M);
   }
   function render() {
     const tw = document.getElementById('rxp-tw'), sl = tw ? tw.scrollLeft : 0, st = tw ? tw.scrollTop : 0, y = window.scrollY;
@@ -402,38 +472,31 @@
       [30, 16, 16, 16, 16, 16, 16, 30].forEach((w, i) => R0.width(2 + i, w));
       E.cab(R0, 9, { titulo: 'Realizado x Projetado · ' + per, sub });
       let r = 7;
-      const K = m.K, pv = v => v == null ? 'sem cálculo' : varTxt(v);
-      const kp = (col, label, v, cor, sbt) => E.kpi(R0, r, col, { w: 2, label, v: v == null ? '–' : v, nf: 'moedaZ', cor, sub: sbt, rows: 4 });
-      kp(2, 'SALDO ATUAL (realizado)', K.atual.R, c.blue, 'Projetado ' + (K.atual.P == null ? '–' : fn(K.atual.P)) + ' · Var. ' + pv(K.atual.v));
-      kp(4, 'ENTRADAS ACUMULADAS', K.ent.R, c.grn, K.ent.pct == null ? 'sem cálculo' : pc1(K.ent.pct) + '% do projetado (' + fn(K.ent.P) + ')');
-      kp(6, 'SAÍDAS ACUMULADAS', K.sai.R, c.red, K.sai.pct == null ? 'sem cálculo' : pc1(K.sai.pct) + '% do projetado (' + fn(K.sai.P) + ')');
-      kp(8, 'SALDO PREVISTO NO FIM DO QUADRIMESTRE', K.prev.V, c.amb, 'Projetado ' + (K.prev.P == null ? '–' : fn(K.prev.P)) + ' · Var. ' + pv(K.prev.v));
-      r += 5; R0.height(r, 8); r++;
       filtroTxt().forEach(t => { r = E.alerta(R0, r, 2, 9, 'warn', t) });
       m.semParD.forEach(x => { r = E.alerta(R0, r, 2, 9, 'warn', 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + fn(x.v) + ')') });
       saldoAvisosTxt(m).forEach(t => { r = E.alerta(R0, r, 2, 9, 'warn', t) });
       if (m.semSaldoIni.length) r = E.alerta(R0, r, 2, 9, 'warn', 'Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ') + ': saldo projetado indisponível.');
       r = E.sec(R0, r, 2, 9, 'Dados dos gráficos'); const GR = r;
-      const G = m.G, linhas = [['Mês', 'Saldo · Realizado', 'Saldo · Projetado', 'Entradas · Projetado', 'Entradas · Realizado', 'Saídas · Projetado', 'Saídas · Realizado']];
-      const T1 = E.tabela(R0, GR, 2, linhas[0].map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })), m.mes.map((x, i) => [x.lb, G.saldoR[i + 1], G.saldoP[i + 1], G.entP[i], G.entR[i], G.saiP[i], G.saiR[i]]), { total: false, hh: 30 });
+      const G = m.G, linhas = [['Mês', 'Saldo · Realizado', 'Saldo · Projetado', 'Saídas · Projetado', 'Saídas · Realizado']];
+      const T1 = E.tabela(R0, GR, 2, linhas[0].map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })), m.mes.map((x, i) => [x.lb, G.saldoR[i], G.saldoP[i], G.saiP[i], G.saiR[i]]), { total: false, hh: 30 });
       r = T1.end + 1; const g1 = r; r += 16; R0.height(r, 8); r++; const g2 = r; r += 16;
       const cat = { sh: R0, r1: T1.r1, c1: 2, r2: T1.r2, c2: 2 }, sr = (nm, col, cor, t, ax) => ({ name: nm, vals: { sh: R0, r1: T1.r1, c1: col, r2: T1.r2, c2: col }, color: cor, type: t });
-      R0.chart({ kind: 'line', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Realizado', 3, c.blue), sr('Projetado', 4, '7B8794')] });
+      R0.chart({ kind: 'col', title: 'Saldo de Caixa Acumulado (fim de cada mês)', r1: g1, c1: 2, r2: g1 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Realizado', 3, c.blue), sr('Projetado', 4, '7B8794')] });
       const sbq = m.saldos, cabSb = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo realizado)']);
-      R0.chart({ kind: 'col', title: 'Entradas vs Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [sr('Entradas · Projetado', 5, 'A5D6B7'), sr('Entradas · Realizado', 6, c.grn), sr('Saídas · Projetado', 7, 'EBA7A7'), sr('Saídas · Realizado', 8, c.red)] });
+      R0.chart({ kind: 'col', title: 'Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [Object.assign(sr('Saídas · Projetado', 5, 'EBA7A7'), { labels: true }), Object.assign(sr('Saídas · Realizado', 6, c.red), { labels: true })] });
       /* saldo bancário real digitado (a origem do saldo realizado), uma linha por mês — a 1ª é o mês anterior ao período */
       r = E.sec(R0, r, 2, 9, 'Saldo bancário real digitado (fechamento do mês)');
       E.tabela(R0, r, 2, cabSb.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
         [sbq.ant].concat(m.ms).map(mm => [PER.lb(mm) + (mm == sbq.ant ? ' (mês anterior ao período)' : '')].concat(REAL.contas.map(x => sbq.dig[mm][x.c]), [sbq.dig[mm].tot])), { total: false, hh: 30 });
 
       /* aba da tabela: Categoria + (Projetado | Realizado | Var. %) por mês e no Total acumulado */
-      const rows = [{ t: 'SALDO INICIAL', L: m.lin.ini, k: 'tot' }, { t: '(+) ENTRADAS (NF líquida de sinal e retenção)', L: m.lin.ent, k: 'tot' }, { t: '(−) SAÍDAS', L: m.lin.sai, k: 'sai' }]
-        .concat(m.cats.map(l => ({ t: '      ' + (l.semPar ? '⚠ ' + l.k + ' (sem par)' : l.k), L: l, k: 'cat' }))).concat([{ t: 'SALDO DO PERÍODO', L: m.lin.sal, k: 'sai' }, { t: 'SALDO ACUMULADO', L: m.lin.acc, k: 'tot' }]);
-      const vx = (a, b) => { const v = variacao(b, a); return v == null ? null : v.t == 'eq' ? 0 : v.p / 100 };
+      const rows = [{ t: 'SALDO INICIAL', L: m.lin.ini, k: 'tot' }, { t: '(+) ENTRADAS (NF líquida de sinal e retenção)', L: m.lin.ent, k: 'tot' }, { t: '(−) SAÍDAS', L: m.lin.sai, k: 'sai', s: 1 }]
+        .concat(m.cats.map(l => ({ t: '      ' + (l.semPar ? '⚠ ' + l.k + ' (sem par)' : l.k), L: l, k: 'cat', s: 1 }))).concat([{ t: 'SALDO DO PERÍODO', L: m.lin.sal, k: 'sai' }, { t: 'SALDO ACUMULADO', L: m.lin.acc, k: 'tot' }]);
+      const vx = (a, b, sai) => { const v = variacao(b, a, sai); return v == null ? null : v.t == 'eq' ? 0 : v.p / 100 };
       const cols = [{ h: 'CATEGORIA (R$)', g: x => x.t, w: 1, maxW: 48 }];
       const grupos = m.mes.map((x, i) => ({ lb: x.lb.toUpperCase() + (x.parcial ? ' (parcial)' : ''), at: L => [L.P[i], L.R[i]] })).concat([{ lb: 'TOTAL ACUMULADO', at: L => [L.T.P, L.T.R] }]);
       grupos.forEach(gp => {
-        cols.push({ h: 'PROJETADO', g: x => gp.at(x.L)[0], nf: 'moedaZ' }, { h: 'REALIZADO', g: x => gp.at(x.L)[1], nf: 'moedaZ' }, { h: 'VAR. %', g: x => { const [a, b] = gp.at(x.L); return vx(a, b) }, nf: 'pct', al: 'right' });
+        cols.push({ h: 'PROJETADO', g: x => gp.at(x.L)[0], nf: 'moedaZ' }, { h: 'REALIZADO', g: x => gp.at(x.L)[1], nf: 'moedaZ' }, { h: 'VAR. %', g: x => { const [a, b] = gp.at(x.L); return vx(a, b, !!x.s) }, nf: 'pctV', nfr: x => x.s ? 'pctS' : 'pctV', al: 'right' });
       });
       const FM = E.dados(wb, 'Fluxo de Caixa', { titulo: 'Fluxo de Caixa · ' + per + ' · Realizado x Projetado', sub, rod, rows, cols, fz: 1, cent: 1, total: false, hh: 30 });
       const ws = FM.ws, HR = 7; ws.height(HR - 1, 18);
@@ -441,7 +504,7 @@
       grupos.forEach((gp, i) => ws.merge(HR - 1, 3 + i * 3, HR - 1, 5 + i * 3, gp.lb, gs));
       rows.forEach((x, i) => { const rr = FM.t.r1 + i; if (x.k != 'cat') ws.fillR(rr, 2, rr, FM.last, { fg: x.t.startsWith('(−)') || x.t == 'SALDO DO PERÍODO' ? c.sky2 : c.sky, b: 1, c: c.navy }) });
       ws.fillR(FM.t.r1, FM.last - 2, FM.t.r2, FM.last, { fg: c.sky });
-      const rL = FM.t.r2 + 2; ws.put(rL, 2, 'Var. % = (Realizado − Projetado) ÷ |Projetado|; até ±0,5% = em equilíbrio (–); projetado zero ou mês sem realizado = vazio. Saídas negativas: positivo = melhor que o projetado. Total acumulado = meses com realizado.', { i: 1, sz: 9, c: c.mute });
+      const rL = FM.t.r2 + 2; ws.put(rL, 2, 'Var. % = quanto o realizado ficou acima (+) ou abaixo (−) do projetado. Entradas e saldos: (Realizado − Projetado) ÷ |Projetado|, maior = verde, menor = vermelho. Saídas: (|Realizado| − |Projetado|) ÷ |Projetado|, ou seja, pagou menos que o previsto = verde (−), pagou mais = vermelho (+). Sem faixa de tolerância: 0,0% só quando os valores são iguais. Projetado zero ou mês sem realizado = vazio. Total acumulado = meses com realizado.', { i: 1, sz: 9, c: c.mute });
       ws.o.titles = [HR - 1, HR]; ws.o.zoom = 90;
       await saveAs(NOME() + '.xlsx', await wb.save());
     } catch (e) { exErro('Não consegui gerar o Excel: ' + ((e && e.message) || e)) }
@@ -456,13 +519,7 @@
       d.setFontSize(16).text('Gestão Financeira CSD · Realizado x Projetado', X + 36 * LR + 14, 38);
       d.setFontSize(9).text('Período: ' + per + ' · Projetado: Programação Financeira Quadrimestral · Gerado em ' + new Date().toLocaleString('pt-BR'), X + 36 * LR + 14, 54);
       d.setFontSize(8).text(realCurto(m.base), X + 36 * LR + 14, 66, { maxWidth: W - 2 * X - 36 * LR - 14 });
-      const K = m.K, vv = v => v == null ? '–' : varTxt(v), mv = v => v == null ? '–' : f(v);
-      d.autoTable({ startY: 82, head: [['Indicador', 'Realizado', 'Projetado', 'Var. % / % do projetado']], theme: 'grid', styles: { fontSize: 8.5 }, headStyles: { fillColor: [79, 70, 229] }, margin: { left: X, right: X }, body: [
-        ['Saldo atual (' + (K.atual.m ? PER.lb(K.atual.m) : '–') + ')', mv(K.atual.R), mv(K.atual.P), vv(K.atual.v)],
-        ['Entradas acumuladas', mv(K.ent.R), mv(K.ent.P), K.ent.pct == null ? '–' : pc1(K.ent.pct) + '% do projetado'],
-        ['Saídas acumuladas', mv(K.sai.R), mv(K.sai.P), K.sai.pct == null ? '–' : pc1(K.sai.pct) + '% do projetado'],
-        ['Saldo previsto no fim do quadrimestre', mv(K.prev.V), mv(K.prev.P), vv(K.prev.v)]] });
-      let y = d.lastAutoTable.finalY + 10;
+      let y = 82;
       const av = [].concat(filtroTxt(), m.semParD.map(x => 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + f(x.v) + ')'), saldoAvisosTxt(m), m.semSaldoIni.length ? ['Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ')] : []);
       if (av.length) { d.setFontSize(8.5).setTextColor(180, 83, 9); av.forEach(t => { d.text('! ' + t, X, y += 11) }); d.setTextColor(0); y += 6 }
       /* gráficos como imagem (o que está na tela) */
@@ -473,18 +530,18 @@
       } catch (e) { }
       const head1 = [{ content: '', styles: { halign: 'left' } }].concat(m.mes.map(x => ({ content: x.lb.toUpperCase() + (x.parcial ? ' (parcial)' : ''), colSpan: 3, styles: { halign: 'center' } })), [{ content: 'TOTAL ACUMULADO', colSpan: 3, styles: { halign: 'center' } }]);
       const head2 = ['Categoria (R$)']; for (let i = 0; i <= m.mes.length; i++) head2.push('Projetado', 'Realizado', 'Var. %');
-      const cl = (p, r) => [p == null ? '–' : fn(p), r == null ? '–' : fn(r), varTxt(variacao(r, p))];
-      const lin = (t, L) => [t].concat(m.mes.flatMap((x, i) => cl(L.P[i], L.R[i])), cl(L.T.P, L.T.R)), bold = new Set(), body = [];
-      const add = (t, L, b) => { if (b) bold.add(body.length); body.push(lin(t, L)) };
-      add('SALDO INICIAL', m.lin.ini, 1); add('(+) ENTRADAS (NF líquida de sinal e retenção)', m.lin.ent, 1); add('(-) SAÍDAS', m.lin.sai, 1);
-      m.cats.forEach(l => add('   ' + (l.semPar ? '(sem par) ' : '') + l.k, l, 0)); add('SALDO DO PERÍODO', m.lin.sal, 1); add('SALDO ACUMULADO', m.lin.acc, 1);
+      const tom = {}, cl = (p, r, sai, k) => { const v = variacao(r, p, sai); tom[k] = v ? v.t : ''; return [p == null ? '–' : fn(p), r == null ? '–' : fn(r), varTxt(v)] };   /* tom[linha:coluna] = bom | ruim | eq → a cor do Var. % vem de ser bom ou ruim para o caixa, não do sinal */
+      const bold = new Set(), body = [], lin = (t, L, sai) => { const ri = body.length; return [t].concat(m.mes.flatMap((x, i) => cl(L.P[i], L.R[i], sai, ri + ':' + (3 + 3 * i))), cl(L.T.P, L.T.R, sai, ri + ':' + (3 + 3 * m.mes.length))) };
+      const add = (t, L, b, sai) => { if (b) bold.add(body.length); body.push(lin(t, L, sai)) };
+      add('SALDO INICIAL', m.lin.ini, 1); add('(+) ENTRADAS (NF líquida de sinal e retenção)', m.lin.ent, 1); add('(-) SAÍDAS', m.lin.sai, 1, 1);
+      m.cats.forEach(l => add('   ' + (l.semPar ? '(sem par) ' : '') + l.k, l, 0, 1)); add('SALDO DO PERÍODO', m.lin.sal, 1); add('SALDO ACUMULADO', m.lin.acc, 1);
       d.autoTable({ startY: y, head: [head1, head2], body, theme: 'grid', margin: { left: X, right: X, bottom: 40 }, styles: { fontSize: 6.5, cellPadding: 2, halign: 'right', lineColor: [200, 205, 215], lineWidth: .3 }, headStyles: { fillColor: [79, 70, 229], halign: 'center' },
         columnStyles: { 0: { halign: 'left', cellWidth: 130 } }, horizontalPageBreak: true, horizontalPageBreakRepeat: 0,
         didParseCell: h => {
           if (h.section != 'body') return; if (bold.has(h.row.index)) h.cell.styles.fontStyle = 'bold';
-          const col = h.column.index; if (col > 0 && (col - 1) % 3 == 2) { const t = String(h.cell.raw); h.cell.styles.textColor = t[0] == '+' ? [4, 120, 87] : t[0] == '-' ? [190, 18, 60] : [100, 116, 139] }
+          const col = h.column.index; if (col > 0 && (col - 1) % 3 == 2) { const t = tom[h.row.index + ':' + col]; h.cell.styles.textColor = t == 'bom' ? [4, 120, 87] : t == 'ruim' ? [190, 18, 60] : [100, 116, 139] }
         } });
-      d.setFontSize(7).setTextColor(100).text('Var. % = (Realizado - Projetado) / |Projetado|; positivo = acima do projetado (melhor), negativo = abaixo (pior), 0,0% = em equilíbrio (até ±0,5%); - = sem cálculo. Saídas negativas. Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês; saldo inicial = fechamento do mês anterior; entradas e saídas vêm do Dashboard. Total acumulado = meses com realizado.', X, d.internal.pageSize.getHeight() - 22, { maxWidth: W - 2 * X });
+      d.setFontSize(7).setTextColor(100).text('Var. % = quanto o realizado ficou acima (+) ou abaixo (-) do projetado. Entradas e saldos: (Realizado - Projetado) / |Projetado|, maior = verde, menor = vermelho. Saídas (aparecem negativas): (|Realizado| - |Projetado|) / |Projetado|, pagou menos que o previsto = verde (-), pagou mais = vermelho (+). 0,0% só quando os valores são iguais; - = sem cálculo. Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês; saldo inicial = fechamento do mês anterior; entradas e saídas vêm do Dashboard. Total acumulado = meses com realizado.', X, d.internal.pageSize.getHeight() - 22, { maxWidth: W - 2 * X });
       saveAs(NOME() + '.pdf', d.output('arraybuffer'));
     } catch (e) { exErro('Não consegui gerar o PDF: ' + ((e && e.message) || e)) }
   }
@@ -540,7 +597,12 @@
     tg() { OPEN = !OPEN; const b = document.getElementById('rxp-tg'); if (b) { b.textContent = OPEN ? '▾' : '▸'; b.setAttribute('aria-expanded', OPEN) } VIEW.querySelectorAll('tr[data-sub]').forEach(r => r.classList.toggle('hidden', !OPEN)) },
     sdIn, sdSalva, sdDesc, sdAb(o) { SDOPEN = !!o },
     xl, pdf,
+    /* clicar num valor da tabela abre os lançamentos (pedido CT · V79): dr = abrir · dra = trocar Protheus / Outras fontes · drq = filtrar · drk = setas entre as abas */
+    dr: abreLanc,
+    dra(a) { const w = document.getElementById('rxp-drw'); if (!DR || !w || !DR.d.L[a]) return; DR.aba = a; DR.q = ''; w.innerHTML = drHtml(); const b = document.getElementById('rxp-dt-' + a); if (b) b.focus() },
+    drq(v) { if (!DR) return; DR.q = String(v == null ? '' : v); const c = document.getElementById('rxp-drc'); if (c) c.innerHTML = drCorpo() },
+    drk(e) { if (!DR) return; const A = DR.d.abas; if (e.key == 'ArrowLeft' || e.key == 'Home') { e.preventDefault(); this.dra(A[0]) } else if (e.key == 'ArrowRight' || e.key == 'End') { e.preventDefault(); this.dra(A[A.length - 1]) } },
     /* ajudantes puros, para os testes */
-    calc, casar, chave, variacao, varHtml, num, MAPA, _modelo: () => M, _saldos: () => SD, _carrega: carrega
+    calc, casar, chave, variacao, varHtml, num, MAPA, _lanc: lancamentos, _dr: () => DR, _modelo: () => M, _saldos: () => SD, _carrega: carrega
   };
 })();

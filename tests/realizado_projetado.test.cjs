@@ -1,7 +1,7 @@
 /* Pedido CN (V73) e CO (V74) · módulo "Realizado x Projetado" (js/modulos/realizado_projetado.js).
    Confere: registro (menu logo abaixo do Dashboard, rota protegida, permissão rxp.ver no site e nos SQL, <main> e <script> no index), que NADA é duplicado (o realizado vem de dash.rxp() e o projetado de fluxo.rxp(),
    que usam as funções dos próprios módulos), o cruzamento mês + categoria (com o mapa de apelidos e o aviso em âmbar das categorias sem par), a regra da Var. % (▲ verde, ▼ vermelho, – cinza, projetado zero, mês sem realizado),
-   os quatro cartões, a tabela (Projetado | Realizado | Var. % por mês e no Total acumulado; cabeçalho e 1ª coluna fixos; ordenação), os gráficos e o acesso (sem rxp.ver → "Acesso negado"; sem dash.ver/fluxo.ver → aviso, sem ler nada).
+   a tabela (Projetado | Realizado | Var. % por mês e no Total acumulado; cabeçalho e 1ª coluna fixos; ordenação), os gráficos e o acesso (sem rxp.ver → "Acesso negado"; sem dash.ver/fluxo.ver → aviso, sem ler nada).
    TODOS OS DADOS SÃO FICTÍCIOS (empresas, categorias e valores inventados), inclusive uma ND de setembro PAGA EM DEZEMBRO (a Programação a prevê em setembro; o Dashboard a realiza em dezembro).
    V74 (pedido CO): a legenda do rodapé da tabela saiu; o REALIZADO deixou de ser o Caixa Total — entradas = só do cliente TECON SALVADOR S/A; saídas = só o que a aba Saída · Fornecedores conta, das contas Principal 13010565 e Beop 13010584;
    o saldo realizado parte do saldo inicial da Programação. Nos dados fictícios há outro cliente, outra conta, saída que não é de fornecedor e um nome parecido (filial) que NÃO podem entrar.
@@ -37,15 +37,15 @@ test('CN · menu e rota: item logo abaixo do Dashboard, liberado por rxp.ver; ro
   assert.match(m, /if\(!vis\(m0\)\)return negado\(m0\)/, 'rota protegida (Acesso negado) para quem não tem a permissão');
   assert.match(m, /if\(ATUAL=='rxp'&&window\.rxp\)rxp\.show\(\)/, 'a tela acompanha uma mudança de permissão');
 });
-test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v76', () => {
+test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depois de dashboard.js e fluxo_caixa.js e antes de main.js, com o mesmo ?v= dos outros; build v79', () => {
   const h = ler('index.html');
   assert.match(h, /<main data-view="dash"[^>]*><\/main>\s*<main data-view="rxp" class="hidden max-w-screen-2xl mx-auto px-4 py-6 space-y-6"><\/main>/);
   const pos = n => { const i = h.indexOf('js/' + n + '?v='); assert.ok(i > 0, n + ' no index'); return i };
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v76">/);
-  for (const s of ['periodo.js', 'cartoes.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
+  assert.match(h, /<meta name="csd-build" content="v79">/);
+  for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
   const site = [...permissoes().TODAS].sort();
@@ -128,22 +128,23 @@ function loadDash({ dados = DADOS() } = {}) {
   vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/modulos/dashboard.js'), ctx); return { dash: ctx.window.dash, view, calls, ctx };
 }
 function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = {}, hoje, admin = false, saldos = SALDOS, lerErro = null, gravarErro = null } = {}) {
-  const els = {}, charts = [], neg = [], store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos ? { v: 1, s: dup(saldos) } : null }, campos = {};
+  const els = {}, charts = [], neg = [], modal = { h: '', n: 0 }, store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos ? { v: 1, s: dup(saldos) } : null }, campos = {};
   let html = ''; const view = { dataset: {}, classList: { contains: () => false, add() { }, remove() { } } };
   Object.defineProperty(view, 'innerHTML', { get: () => html, set: v => { html = v; for (const k of Object.keys(campos)) delete campos[k] } });   /* redesenhar a tela cria campos novos, como no navegador */
   const unesc = v => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const campo = id => { if (campos[id]) return campos[id]; const m = new RegExp('<input id="' + id + '" data-sd="1" data-m="([^"]+)" data-c="([^"]+)"[^>]*? value="([^"]*)"').exec(html); return m ? (campos[id] = { id, dataset: { m: m[1], c: m[2] }, value: unesc(m[3]) }) : null };
   view.querySelectorAll = sel => sel == 'input[data-sd]' ? [...html.matchAll(/<input id="([^"]+)" data-sd="1"/g)].map(m => campo(m[1])) : [];
-  const El = id => campo(id) || (els[id] ??= { id, innerHTML: '', value: '', style: {}, classList: { add() { }, remove() { } }, textContent: '', setAttribute() { }, disabled: false });
+  const El = id => campo(id) || (els[id] ??= { id, innerHTML: '', value: '', style: {}, classList: { add() { }, remove() { } }, textContent: '', setAttribute() { }, focus() { }, disabled: false });
   const ctx = { window: { fluxo: fx, dash, scrollY: 0, scrollTo: (x, y) => scroll.push(y) }, document: { querySelector: s => s == '[data-view="rxp"]' ? view : null, documentElement: { classList: { contains: () => false } }, getElementById: id => El(id), addEventListener() { }, hidden: false },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v } }, setInterval() { }, MutationObserver: function () { this.observe = () => { } }, N, PERM: { tem: k => perms.includes(k), admin }, f: brl,
     BASE: { ler: async k => { assert.equal(k, 'rxp_saldos', 'o módulo só lê a chave dos saldos'); B.ler++; if (lerErro) throw new Error(lerErro); return B.dados ? { dados: dup(B.dados), arquivo: 'x', atualizado_em: '2026-12-08T10:00:00Z' } : null },
       gravar: async (k, d, a) => { assert.equal(k, 'rxp_saldos', 'o módulo só grava a chave dos saldos'); if (gravarErro) throw new Error(gravarErro); B.gravadas.push({ k, d: dup(d), a }); B.dados = dup(d); return { atualizado_em: '2026-12-08T11:00:00Z' } } },
     Chart: Object.assign(function (el, cfg) { charts.push({ el, cfg }); this.destroy = () => { }; this.toBase64Image = () => 'data:image/png;base64,AAAA' }, { defaults: { color: '#000', font: { family: 'x' } } }),
     ...(hoje ? { Date: relogio(hoje) } : {}),
+    mo: h => { modal.h = h; modal.n++ }, closeMd() { },   /* a janela de lançamentos (pedido CT): mo() do usuarios.js */
     negado: m => neg.push(m && m.id), MODS: [{ id: 'dash' }, { id: 'rxp', nome: 'Realizado x Projetado', perm: 'rxp.ver' }] };
-  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/core/cartoes.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
-  return { rxp: ctx.window.rxp, view, charts, neg, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
+  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
+  return { rxp: ctx.window.rxp, view, charts, neg, modal, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
 }
 const relogio = d => class extends Date { constructor(...a) { if (a.length) super(...a); else super(d + 'T12:00:00') } static now() { return new Date(d + 'T12:00:00').getTime() } };
 
@@ -194,21 +195,38 @@ test('CN · dash.rxp(): quem só tem "Somente a aba Saída · Fornecedores" não
 });
 
 /* ---------- 4) regra da Var. %, categorias ---------- */
-test('CN · Var. %: (Realizado − Projetado) ÷ |Projetado| × 100, 1 casa; ±0,5% = equilíbrio; projetado zero e mês sem realizado = sem cálculo; saídas negativas ficam do lado certo', () => {
+test('CS · V78 · Var. %: entradas e saldos (R − P) ÷ |P|; SAÍDAS sobre o valor pago (paguei menos = −x% VERDE, paguei mais = +x% VERMELHO); SEM faixa de equilíbrio (só "eq" se igual no centavo); projetado zero e mês sem realizado = sem cálculo', () => {
   const { rxp } = loadRxp(), V = rxp.variacao;
-  assert.deepEqual(dup(V(110, 100)), { p: 10, t: 'up' }); assert.deepEqual(dup(V(90, 100)), { p: -10, t: 'down' }); assert.deepEqual(dup(V(100.5, 100)), { p: 0.5, t: 'eq' }); assert.deepEqual(dup(V(99.5, 100)), { p: -0.5, t: 'eq' });
-  assert.deepEqual(dup(V(100.51, 100)), { p: 0.5, t: 'up' }, '0,51% já sai do equilíbrio'); assert.deepEqual(dup(V(100, 100)), { p: 0, t: 'eq' });
-  assert.deepEqual(dup(V(1234, 1000)), { p: 23.4, t: 'up' }); assert.deepEqual(dup(V(1, 3)), { p: -66.7, t: 'down' });
-  assert.equal(V(50, 0), null, 'projetado zero'); assert.equal(V(null, 100), null, 'mês sem realizado'); assert.equal(V(50, null), null); assert.equal(V(0, 0), null);
-  assert.deepEqual(dup(V(-80, -100)), { p: 20, t: 'up' }, 'saída menor que a prevista = melhor (▲)'); assert.deepEqual(dup(V(-120, -100)), { p: -20, t: 'down' }, 'saída maior = pior (▼)'); assert.deepEqual(dup(V(0, -100)), { p: 100, t: 'up' });
-  assert.deepEqual(dup(V(-50, -100)), { p: 50, t: 'up' }); assert.deepEqual(dup(V(-150, -100)), { p: -50, t: 'down' }, 'saldo negativo: usa |projetado|'); assert.deepEqual(dup(V(-90, 100)), { p: -190, t: 'down' });
+  /* entradas / saldos: maior = bom (verde) */
+  assert.deepEqual(dup(V(110, 100)), { p: 10, t: 'bom' }); assert.deepEqual(dup(V(90, 100)), { p: -10, t: 'ruim' });
+  assert.deepEqual(dup(V(1234, 1000)), { p: 23.4, t: 'bom' }); assert.deepEqual(dup(V(1, 3)), { p: -66.7, t: 'ruim' });
+  assert.deepEqual(dup(V(-90, 100)), { p: -190, t: 'ruim' }); assert.deepEqual(dup(V(-80, -100)), { p: 20, t: 'bom' }, 'saldo negativo menos negativo = melhor; usa |projetado|'); assert.deepEqual(dup(V(-150, -100)), { p: -50, t: 'ruim' });
+  /* sem faixa de equilíbrio: 0,5% e 0,51% são variações como outras quaisquer (a faixa de ±0,5% do V75 deixou de existir) */
+  assert.deepEqual(dup(V(100.5, 100)), { p: 0.5, t: 'bom' }); assert.deepEqual(dup(V(99.5, 100)), { p: -0.5, t: 'ruim' }); assert.deepEqual(dup(V(100.51, 100)), { p: 0.5, t: 'bom' });
+  assert.deepEqual(dup(V(100.2, 100)), { p: 0.2, t: 'bom' }, 'antes virava "– 0,0%" cinza');
+  /* neutro SÓ quando os dois valores são iguais no centavo */
+  assert.deepEqual(dup(V(100, 100)), { p: 0, t: 'eq' }); assert.deepEqual(dup(V(100.004, 100)), { p: 0, t: 'eq' }, 'menos de meio centavo = igual'); assert.deepEqual(dup(V(-5277267.1, -5277267.1, true)), { p: 0, t: 'eq' });
+  /* diferença minúscula nunca vira "0,0%": 2 casas, mínimo 0,01 */
+  assert.deepEqual(dup(V(100.01, 100)), { p: 0.01, t: 'bom' }); assert.deepEqual(dup(V(99.99, 100)), { p: -0.01, t: 'ruim' }); assert.deepEqual(dup(V(1000001, 1000000)), { p: 0.01, t: 'bom' }, '0,0001% → piso de 0,01'); assert.deepEqual(dup(V(100.04, 100)), { p: 0.04, t: 'bom' }); assert.deepEqual(dup(V(100.06, 100)), { p: 0.1, t: 'bom' });
+  /* sem cálculo */
+  assert.equal(V(50, 0), null, 'projetado zero'); assert.equal(V(null, 100), null, 'mês sem realizado'); assert.equal(V(50, null), null); assert.equal(V(0, 0), null); assert.equal(V(50, 0, true), null); assert.equal(V(NaN, 100), null);
+  /* SAÍDAS (valores negativos; saida = true): % sobre o valor pago */
+  assert.deepEqual(dup(V(-80, -100, true)), { p: -20, t: 'bom' }, 'pagou 80 de 100 previstos: −20% VERDE'); assert.deepEqual(dup(V(-120, -100, true)), { p: 20, t: 'ruim' }, 'pagou 120 de 100: +20% VERMELHO');
+  assert.deepEqual(dup(V(0, -100, true)), { p: -100, t: 'bom' }, 'nada pago'); assert.deepEqual(dup(V(-50, -100, true)), { p: -50, t: 'bom' }); assert.deepEqual(dup(V(-150, -100, true)), { p: 50, t: 'ruim' });
+  assert.deepEqual(dup(V(-5277267, -5000000, true)), { p: 5.5, t: 'ruim' }, '5.277.267 pagos contra 5.000.000 previstos: +5,5% vermelho'); assert.deepEqual(dup(V(-4000000, -5000000, true)), { p: -20, t: 'bom' });
+  assert.deepEqual(dup(V(-100.3, -100, true)), { p: 0.3, t: 'ruim' }, 'saída sem faixa de equilíbrio também'); assert.deepEqual(dup(V(-99.7, -100, true)), { p: -0.3, t: 'bom' });
+  /* a COR é a mesma com e sem a inversão: realizado maior que o projetado em valor assinado = bom */
+  for (const [r, p, sai] of [[-80, -100, true], [-120, -100, true], [110, 100, false], [90, 100, false]]) assert.equal(V(r, p, sai).t, r > p ? 'bom' : 'ruim');
 });
-test('CN · Var. % na tela: ▲ verde (emerald), ▼ vermelho (rose), – cinza 0,0%, e o texto para leitor de tela (.sr-only) de cada seta', () => {
+test('CS · V78 · Var. % na tela: cor = bom/ruim para o caixa (verde/vermelho), seta e sinal = acima (▲ +) ou abaixo (▼ −) do projetado; 0,0% cinza só se igual; texto de leitor de tela de cada caso', () => {
   const { rxp } = loadRxp(), H = rxp.varHtml;
-  const up = H({ p: 12.3, t: 'up' }), dn = H({ p: -8.4, t: 'down' }), eq = H({ p: 0.2, t: 'eq' }), nu = H(null);
-  assert.match(up, /text-emerald-600/); assert.match(up, /▲/); assert.match(up, /\+12,3%/); assert.match(up, /<span class="sr-only"> acima do projetado<\/span>/);
-  assert.match(dn, /text-rose-600/); assert.match(dn, /▼/); assert.match(dn, /−8,4%/); assert.match(dn, /<span class="sr-only"> abaixo do projetado<\/span>/);
-  assert.match(eq, /text-slate-500/); assert.match(eq, /– 0,0%/); assert.match(eq, /<span class="sr-only"> em equilíbrio<\/span>/); assert.ok(!/▲|▼/.test(eq));
+  const entMais = H({ p: 12.3, t: 'bom' }), entMenos = H({ p: -8.4, t: 'ruim' }), saiMenos = H({ p: -20, t: 'bom' }), saiMais = H({ p: 5.5, t: 'ruim' }), mini = H({ p: 0.04, t: 'bom' }), eq = H({ p: 0, t: 'eq' }), nu = H(null);
+  assert.match(entMais, /text-emerald-600/); assert.match(entMais, /▲/); assert.match(entMais, /\+12,3%/); assert.match(entMais, /<span class="sr-only"> acima do projetado \(melhor para o caixa\)<\/span>/);
+  assert.match(entMenos, /text-rose-600/); assert.match(entMenos, /▼/); assert.match(entMenos, /−8,4%/); assert.match(entMenos, /<span class="sr-only"> abaixo do projetado \(pior para o caixa\)<\/span>/);
+  assert.match(saiMenos, /text-emerald-600/, 'pagou MENOS que o previsto = verde'); assert.ok(!/text-rose/.test(saiMenos)); assert.match(saiMenos, /▼/); assert.match(saiMenos, /−20,0%/); assert.match(saiMenos, /abaixo do projetado \(melhor para o caixa\)/);
+  assert.match(saiMais, /text-rose-600/, 'pagou MAIS que o previsto = vermelho'); assert.ok(!/text-emerald/.test(saiMais)); assert.match(saiMais, /▲/); assert.match(saiMais, /\+5,5%/); assert.match(saiMais, /acima do projetado \(pior para o caixa\)/);
+  assert.match(mini, /\+0,04%/, 'diferença menor que 0,1% mostra 2 casas'); assert.ok(!/0,0%/.test(mini));
+  assert.match(eq, /text-slate-500/); assert.match(eq, />0,0%</); assert.match(eq, /<span class="sr-only"> igual ao projetado<\/span>/); assert.ok(!/▲|▼/.test(eq)); assert.ok(!/em equilíbrio/.test(eq), 'não existe mais "equilíbrio"');
   assert.match(nu, /–/); assert.match(nu, /sr-only/); assert.ok(!/%/.test(nu), 'sem variação não mostra percentual');
 });
 test('CN · categorias: comparação sem acento/maiúsculas/pontuação, mapa de apelidos e o que não casa fica sem par', () => {
@@ -263,7 +281,7 @@ test('CQ · V76: categoria da Programação sem par no Dashboard (ex.: ND que s�
   const seg = M.cats.find(c => c.k == 'Seguros'); assert.ok(seg, 'a categoria continua na tabela'); assert.equal(seg.T.P, r2(-30000.55 * 3), 'com o projetado do período'); assert.deepEqual(arr(seg.R.slice(0, 3)), [0, 0, 0], 'realizado zerado enquanto não há lançamento');
   const t = await abre({ d: { dados: sem } }), h = t.html(); assert.ok(!/Categorias da Programação sem par no Dashboard/.test(h), 'a tela não mostra o aviso'); assert.ok(!/nenhuma categoria do Plano de Naturezas com esse nome/.test(h));
   const src = ler('js/modulos/realizado_projetado.js'); assert.ok(!/Categoria(s)? da Programação sem par no Dashboard/.test(src), 'nem o Excel, nem o PDF têm o texto'); assert.ok(/Categorias do Dashboard sem par na Programação/.test(src), 'o aviso do outro sentido (realizado sem par no projetado) continua');
-  const M2 = rxp.calc((await modelo()).P, { ok: true, vazio: true }, { hoje: HOJE }); assert.ok(M2.mes.every(x => !x.tem)); assert.equal(M2.K.atual.R, null);
+  const M2 = rxp.calc((await modelo()).P, { ok: true, vazio: true }, { hoje: HOJE }); assert.ok(M2.mes.every(x => !x.tem)); assert.equal(M2.lin.acc.T.R, null);
 });
 test('CN/CP · Total acumulado: entradas e saídas somam só os meses com realizado (projetado dos mesmos meses); sem realizado, o projetado do período inteiro; o saldo é o do ÚLTIMO MÊS COM SALDO DIGITADO', async () => {
   const { M } = await modelo(), T = M.lin;
@@ -273,22 +291,17 @@ test('CN/CP · Total acumulado: entradas e saídas somam só os meses com realiz
   assert.deepEqual(arr(ate.M.T.W), [0, 1, 2]); assert.equal(T2.ent.T.P, ENT_P * 3, 'projetado só dos 3 meses com realizado'); assert.equal(T2.acc.T.P, EXP.accP['2026-11']); assert.equal(T2.acc.T.R, EXP.acc['2026-11']);
   const { rxp, P } = await modelo(), nada = rxp.calc(P, { ok: true, vazio: true }, { hoje: HOJE }); assert.equal(nada.lin.ent.T.R, null); assert.equal(nada.lin.ent.T.P, ENT_P * 4, 'sem realizado: projetado do período inteiro'); assert.equal(nada.lin.acc.T.P, EXP.accP['2026-12']); assert.equal(nada.lin.acc.T.R, null, 'sem saldo digitado: –');
 });
-test('CN/CP · cartões: Saldo atual = último mês com saldo digitado; Entradas e Saídas acumuladas (% do projetado); Saldo previsto = saldo bancário do último mês FECHADO digitado + a variação projetada até o fim', async () => {
-  const { M, rxp } = await modelo(), K = M.K;
-  assert.equal(K.atual.m, '2026-11'); assert.equal(K.atual.R, EXP.acc['2026-11']); assert.equal(K.atual.P, EXP.accP['2026-11']); assert.equal(K.atual.parcial, false); assert.deepEqual(dup(K.atual.v), dup(rxp.variacao(K.atual.R, K.atual.P)));
-  const entR = r2(MS.reduce((t, m) => t + EXP.ent[m], 0)), saiR = r2(MS.reduce((t, m) => t + EXP.sai[m], 0)), saiP = r2(MS.reduce((t, m) => t + projSai(m), 0));
-  assert.equal(K.ent.R, entR); assert.equal(K.ent.P, ENT_P * 4); assert.ok(Math.abs(K.ent.pct - entR / (ENT_P * 4) * 100) < 1e-9); assert.equal(K.sai.R, saiR); assert.equal(K.sai.P, saiP); assert.ok(Math.abs(K.sai.pct - saiR / saiP * 100) < 1e-9);
-  assert.equal(K.prev.fechadoAte, '2026-11'); assert.equal(K.prev.P, EXP.accP['2026-12']);
-  assert.equal(K.prev.V, r2(EXP.acc['2026-11'] + EXP.accP['2026-12'] - EXP.accP['2026-11']), 'saldo bancário de nov + o movimento projetado de dez');
-  const dez = dup(SALDOS); dez['2026-12'] = { [PRINC]: 100000, [BEOP]: 50000 }; const m2 = (await modelo({ saldos: dez })).M;
-  assert.equal(m2.K.atual.m, '2026-12'); assert.equal(m2.K.atual.R, 150000); assert.equal(m2.K.atual.parcial, true, 'dezembro está em andamento'); assert.equal(m2.K.prev.fechadoAte, '2026-11', 'o previsto parte do último mês FECHADO, não do parcial'); assert.equal(m2.K.prev.V, K.prev.V);
-  const so = await modelo({ saldos: null }); assert.equal(so.M.K.atual.R, null); assert.equal(so.M.K.prev.V, null, 'sem nenhum saldo digitado: sem previsão'); assert.equal(so.M.K.atual.m, null);
-  const aberto = dup(SALDOS); delete aberto['2026-11']; delete aberto['2026-10']; const m3 = (await modelo({ saldos: aberto })).M; assert.equal(m3.K.prev.fechadoAte, '2026-09', 'último mês fechado COM saldo digitado'); assert.equal(m3.K.prev.V, r2(EXP.acc['2026-09'] + EXP.accP['2026-12'] - EXP.accP['2026-09']));
-  const novo = await modelo({ hoje: '2026-09-02', saldos: null, d: { dados: { ...DADOS(), r: [] } } }); assert.equal(novo.M.K.prev.V, null); assert.equal(novo.M.K.atual.R, null);
+test('CT · V79 · sem cartões: o modelo não calcula mais saldo atual / entradas e saídas acumuladas / saldo previsto, e o módulo não tem mais o código dos cartões nem o texto deles', async () => {
+  const { M, rxp } = await modelo(); assert.equal(M.K, undefined, 'sem o bloco K do modelo'); assert.equal(rxp.cartoes, undefined);
+  const src = ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, ''); assert.ok(!/CRT\.|cartoes\.js|rxp-cards|id="rxp-cards"/.test(src), 'sem CRT nem o bloco rxp-cards');
+  for (const t of ['Saldo atual', 'Entradas acumuladas', 'Saídas acumuladas', 'Saldo previsto no fim do quadrimestre']) assert.ok(!src.includes(t), 'sem o texto “' + t + '”');
+  /* o Total acumulado da tabela segue dando as mesmas respostas (saldo do último mês com saldo digitado; entradas e saídas dos meses com realizado) */
+  assert.equal(M.lin.acc.T.R, EXP.acc['2026-11']); assert.equal(M.lin.acc.T.P, EXP.accP['2026-11']);
 });
+
 test('CN/CP · sem saldo inicial lançado na Programação: só o saldo PROJETADO fica sem valor (–) e o aviso aponta os meses; o saldo realizado (digitado) não depende disso', async () => {
   const pub = PUB(); pub.par.sal = {}; pub.par.sal['2026-11'] = dup(SAL0); const { M } = await modelo({ f: { pub } });
-  assert.deepEqual(arr(M.semSaldoIni), ['2026-09', '2026-10']); assert.equal(M.lin.acc.P[0], null); assert.equal(M.lin.acc.P[2], r2(2500000 + ENT_P - projSai('2026-11'))); assert.equal(M.K.atual.v.t, M.K.atual.v.p > .5 ? 'up' : M.K.atual.v.p < -.5 ? 'down' : 'eq');
+  assert.deepEqual(arr(M.semSaldoIni), ['2026-09', '2026-10']); assert.equal(M.lin.acc.P[0], null); assert.equal(M.lin.acc.P[2], r2(2500000 + ENT_P - projSai('2026-11')));
   assert.deepEqual(arr(M.lin.acc.R.slice(0, 3)), [EXP.acc['2026-09'], EXP.acc['2026-10'], EXP.acc['2026-11']], 'o saldo realizado vem dos saldos digitados, com ou sem saldo inicial na Programação'); assert.equal(M.lin.sal.R[0], r2(EXP.ent['2026-09'] - EXP.sai['2026-09']), 'o saldo do período não depende do saldo inicial');
 });
 /* ---------- 6) tela ---------- */
@@ -297,46 +310,51 @@ async function abre(opts = {}) {
   await t.rxp.show();
   return { ...t, fx, dash, html: () => t.view.innerHTML };
 }
-test('CN · tela: cabeçalho h1, seletor De/Até em chips .flt, botões PDF e Excel; fonte dos dados; layout de cima para baixo (cartões, 2 gráficos, tabela)', async () => {
+test('CN · tela: cabeçalho h1, seletor De/Até em chips .flt, botões PDF e Excel; fonte dos dados; layout de cima para baixo (2 gráficos, tabela; V79: sem cartões)', async () => {
   const { html } = await abre(), h = html();
   assert.match(h, /<h1 class="text-2xl font-bold">Realizado x Projetado<\/h1>/); assert.match(h, /<label class="flt">[\s\S]*?De <select id="rxp-de" class="inp"/); assert.match(h, /Até <select id="rxp-ate" class="inp"/);
   assert.match(h, /id="rxp-pdf"[^>]*onclick="rxp\.pdf\(\)"/); assert.match(h, /id="rxp-xl"[^>]*onclick="rxp\.xl\(\)"/); assert.ok(!/id="rxp-padrao"/.test(h), 'período igual ao padrão: sem ↺ Padrão');
-  const ord = ['<h1', 'id="rxp-fonte"', 'id="rxp-cards"', 'id="rxp-c1"', 'id="rxp-c2"', 'id="rxp-tab"'].map(s => h.indexOf(s)); assert.ok(ord.every(i => i > 0) && ord.every((v, i) => !i || v > ord[i - 1]), 'ordem dos blocos: ' + ord);
-  assert.match(h, /Saldo de Caixa Acumulado/); assert.match(h, /Entradas vs Saídas Mensal/); assert.match(h, /Fluxo de Caixa · set\/2026 a dez\/2026/); assert.match(h, /base até 08\/12\/2026/);
+  const ord = ['<h1', 'id="rxp-fonte"', 'id="rxp-c1"', 'id="rxp-c2"', 'id="rxp-tab"'].map(s => h.indexOf(s)); assert.ok(ord.every(i => i > 0) && ord.every((v, i) => !i || v > ord[i - 1]), 'ordem dos blocos: ' + ord);
+  assert.match(h, /Saldo de Caixa Acumulado/); assert.match(h, /<h2 class="font-semibold mb-2">Saídas Mensal<\/h2>/); assert.ok(!/Entradas vs Saídas Mensal/.test(h), 'V78: o gráfico é só de saídas'); assert.match(h, /Fluxo de Caixa · set\/2026 a dez\/2026/); assert.match(h, /base até 08\/12\/2026/);
 });
-test('CN · tela: os quatro cartões no padrão de cartoes.js (CRT.kpi) com os valores certos', async () => {
-  const { html } = await abre(), h = html(), cards = h.match(/id="rxp-cards">([\s\S]*?)<\/div><\/div><div class="card"><h2/)[1];
-  assert.equal((cards.match(/class="card py-4/g) || []).length, 4); for (const t of ['Saldo atual', 'Entradas acumuladas', 'Saídas acumuladas', 'Saldo previsto no fim do quadrimestre']) assert.ok(cards.includes(t), t);
-  assert.ok(cards.replace(/ /g, ' ').includes(brl(EXP.acc['2026-11']).replace(/ /g, ' ')), 'saldo atual = saldo bancário digitado de novembro (último mês com saldo)'); assert.match(cards, /Saldo bancário real de nov\/2026/); assert.match(cards, /% <\/b> do projetado|<b>[\d,]+%<\/b> do projetado/);
-  assert.match(cards, /Saldo bancário de nov\/2026 \+ variação projetada dos meses seguintes/); assert.ok(!/Realizado até nov\/2026|saldo inicial lançado/.test(cards));
+test('CT · V79 · tela: sem os quatro cartões — a tela vai direto da fonte/avisos e do quadro dos saldos para os gráficos e a tabela', async () => {
+  const { html } = await abre(), h = html(); assert.ok(!/id="rxp-cards"/.test(h)); for (const t of ['Saldo atual', 'Entradas acumuladas', 'Saídas acumuladas', 'Saldo previsto no fim do quadrimestre']) assert.ok(!h.includes(t), t);
+  assert.ok(!/class="card py-4/.test(h), 'nenhum cartão de indicador (CRT.kpi)'); assert.match(h, /id="rxp-c1"/); assert.match(h, /id="rxp-tab"/);
 });
-test('CN · tela: tabela com Projetado | Realizado | Var. % por mês e no Total acumulado; linhas SALDO INICIAL, (+) ENTRADAS, (−) SAÍDAS ▸ (categorias recolhidas), SALDO DO PERÍODO, SALDO ACUMULADO', async () => {
+
+test('CN · tela: tabela com Projetado | Realizado | Var. % por mês e no Total acumulado; linhas SALDO INICIAL, (+) ENTRADAS, (−) SAÍDAS ▾ (categorias ABERTAS por padrão), SALDO DO PERÍODO, SALDO ACUMULADO', async () => {
   const { html } = await abre(), h = html(), tab = h.match(/<table id="rxp-tab"[\s\S]*?<\/table>/)[0], head = tab.match(/<thead>[\s\S]*?<\/thead>/)[0];
   assert.equal((head.match(/colspan="3"/g) || []).length, 5, '4 meses + Total acumulado, 3 colunas cada'); for (const t of ['SET/2026', 'OUT/2026', 'NOV/2026', 'DEZ/2026', 'Total acumulado'].map(x => x.toLowerCase())) assert.ok(head.toLowerCase().includes(t), t);
   assert.equal((head.match(/Projetado<span class="sr-only">/g) || []).length, 5); assert.equal((head.match(/Realizado<span class="sr-only">/g) || []).length, 5); assert.equal((head.match(/Var\. %<span class="sr-only">/g) || []).length, 5);
   assert.match(head, /parcial/); assert.match(head, /dez\/2026<\/span>|DEZ\/2026/i);
   const labels = [...tab.matchAll(/<tr[^>]*><td class="sticky left-0[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
-  assert.deepEqual(labels.slice(0, 3), ['SALDO INICIAL', '(+) ENTRADAS (NF líquida de sinal e retenção)', '▸(−) SAÍDAS']); assert.deepEqual(labels.slice(-2), ['SALDO DO PERÍODO', 'SALDO ACUMULADO']);
+  assert.deepEqual(labels.slice(0, 3), ['SALDO INICIAL', '(+) ENTRADAS (NF líquida de sinal e retenção)', '▾(−) SAÍDAS']); assert.deepEqual(labels.slice(-2), ['SALDO DO PERÍODO', 'SALDO ACUMULADO']);
   assert.ok(labels.includes('Folha e Benefícios') && labels.includes('Nota de Débito') && labels.some(l => /Consultoria Especial/.test(l)));
-  assert.equal((tab.match(/<tr data-sub="1" class="hidden">/g) || []).length, labels.length - 5, 'as categorias começam recolhidas');
-  assert.match(tab, /id="rxp-tg"[^>]*aria-expanded="false"/); assert.match(tab, /<tr data-sub="1" class="hidden"><td[^>]*pl-8/, 'categorias recuadas (o ordenador as trata como filhas de SAÍDAS)');
+  assert.equal((tab.match(/<tr data-sub="1" class="">/g) || []).length, labels.length - 5, 'V78: as categorias começam ABERTAS'); assert.equal((tab.match(/<tr data-sub="1" class="hidden">/g) || []).length, 0, 'nenhuma categoria escondida');
+  assert.match(tab, /id="rxp-tg"[^>]*aria-expanded="true"/); assert.match(tab, /<tr data-sub="1" class=""><td[^>]*pl-8/, 'categorias recuadas (o ordenador as trata como filhas de SAÍDAS)');
 });
 test('CO · tela: cabeçalho fixo, 1ª coluna fixa e rolagem horizontal; a legenda do rodapé NÃO existe mais (as setas e o texto de leitor de tela de cada célula continuam)', async () => {
   const { html } = await abre(), h = html(), tab = h.match(/<table id="rxp-tab"[\s\S]*?<\/table>/)[0];
   assert.match(h, /id="rxp-tw" class="overflow-auto max-h-\[72vh\] relative /, 'o container rola (overflow-auto) e é posicionado (relative): sem isso o texto .sr-only (absolute) escapa do recorte e cria barra de rolagem horizontal na PÁGINA'); assert.match(tab, /<th class="sticky top-0 z-20 h-9[^"]*sticky left-0 z-30/, 'canto fixo'); assert.ok((tab.match(/sticky top-0 z-20/g) || []).length >= 6, 'cabeçalho do grupo fixo'); assert.ok((tab.match(/sticky top-9 z-20/g) || []).length >= 16, 'subcabeçalho fixo abaixo');
   assert.ok((tab.match(/sticky left-0 z-10/g) || []).length >= 20, 'categoria fixa à esquerda em todas as linhas'); assert.match(tab, /bg-white dark:bg-black/, 'fundo opaco no modo escuro'); assert.match(tab, /dark:bg-slate-800/);
   assert.ok(!/id="rxp-leg"/.test(h), 'sem o bloco da legenda'); for (const t of ['Legenda', 'em equilíbrio</div>', '(Realizado − Projetado) ÷ |Projetado| × 100', 'com 1 casa decimal', 'Caixa Total do Dashboard', 'Mês “parcial” = em andamento', 'saldo da Programação antes da Necessidade de Aporte']) assert.ok(!h.includes(t), 'texto da legenda ainda na tela: ' + t);
-  assert.ok(h.indexOf('</table></div></div>') > 0 && h.trim().endsWith('</table></div></div></div>') || h.includes('</table></div></div>'), 'o cartão da tabela termina logo depois da tabela'); assert.match(h, /<span class="sr-only"> acima do projetado<\/span>/); assert.match(h, /<span class="sr-only"> abaixo do projetado<\/span>/); assert.match(h, /sem variação calculada/); assert.match(h, /<caption class="sr-only">Fluxo de caixa por mês/, 'a legenda da tabela para leitor de tela (caption) continua');
+  assert.ok(h.indexOf('</table></div></div>') > 0 && h.trim().endsWith('</table></div></div></div>') || h.includes('</table></div></div>'), 'o cartão da tabela termina logo depois da tabela'); assert.match(h, /<span class="sr-only"> acima do projetado \((melhor|pior) para o caixa\)<\/span>/); assert.match(h, /<span class="sr-only"> abaixo do projetado \((melhor|pior) para o caixa\)<\/span>/); assert.match(h, /sem variação calculada/); assert.match(h, /<caption class="sr-only">Fluxo de caixa por mês/, 'a legenda da tabela para leitor de tela (caption) continua');
 });
 test('CN · tela: valores da tabela (R$ pt-BR sem símbolo), saídas negativas em vermelho, mês parcial, sem par em âmbar, Var. % por célula', async () => {
   const { html } = await abre(), h = html(), tab = h.match(/<table id="rxp-tab"[\s\S]*?<\/table>/)[0], rows = [...tab.matchAll(/<tr[^>]*>[\s\S]*?<\/tr>/g)].map(m => m[0]).filter(r => r.includes('<td'));
   const lin = t => { const r = rows.find(x => x.match(/<td[^>]*>([\s\S]*?)<\/td>/)[1].replace(/<[^>]+>/g, '').includes(t)); assert.ok(r, 'linha ' + t); return r }, fn = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lEnt = lin('(+) ENTRADAS'); assert.ok(lEnt.includes('>' + fn(ENT_P) + '<'), 'projetado de entradas 900.000,00'); assert.ok(lEnt.includes('>' + fn(EXP.ent['2026-09']) + '<'), 'realizado de setembro'); assert.ok(lEnt.includes('data-sort-value="90000000"'), 'valor de ordenação em centavos');
-  assert.match(lEnt, /<span aria-hidden="true">▼<\/span> −5,6%<\/span><span class="sr-only"> abaixo do projetado<\/span>/, 'setembro: 850.000 contra 900.000 = −5,6% (▼ vermelho)'); assert.match(lEnt, /text-emerald-600[^>]*"><span aria-hidden="true">▲<\/span> \+3,3%/, 'outubro: 930.000 contra 900.000 = +3,3% (▲ verde)');
+  assert.match(lEnt, /text-rose-600[^>]*"><span aria-hidden="true">▼<\/span> −5,6%<\/span><span class="sr-only"> abaixo do projetado \(pior para o caixa\)<\/span>/, 'setembro: 850.000 contra 900.000 = −5,6% (▼ vermelho)'); assert.match(lEnt, /text-emerald-600[^>]*"><span aria-hidden="true">▲<\/span> \+3,3%/, 'outubro: 930.000 contra 900.000 = +3,3% (▲ verde)');
   const lSai = lin('(−) SAÍDAS'); assert.ok(lSai.includes('>' + fn(-projSai('2026-09')) + '<'), 'saída projetada negativa'); assert.ok(lSai.includes('>' + fn(-EXP.sai['2026-09']) + '<'), 'saída realizada negativa');
   assert.ok(/font-bold text-rose-600 dark:text-rose-400" data-sort-value="-\d+"/.test(lSai), 'saídas em vermelho, com valor de ordenação negativo');
+  /* V78: Var. % das SAÍDAS sobre o valor pago — pagou menos que o previsto = −x% VERDE; pagou mais = +x% VERMELHO (sem faixa de equilíbrio) */
+  const pcs = v => Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), cel = (linha, i) => linha.match(/<tr[\s\S]*?<\/tr>/)[0].split('</td>')[i * 3 + 3];
+  let nMais = 0, nMenos = 0;
+  MS.forEach((m, i) => { const pg = projSai(m), pr = EXP.sai[m], q = Math.round((pr - pg) / pg * 1000) / 10; if (pr == null || !q) return; const c = cel(lSai, i);
+    assert.match(c, new RegExp((pr > pg ? 'text-rose-600' : 'text-emerald-600') + '[^>]*"><span aria-hidden="true">' + (q > 0 ? '▲' : '▼') + '</span> ' + (q > 0 ? '\\+' : '−') + pcs(q) + '%'), m + ': saída paga ' + pr + ' contra ' + pg + ' previstos'); if (pr > pg) nMais++; else nMenos++ });
+  assert.ok(nMais > 0 && nMenos > 0, 'os dados fictícios têm mês com saída maior E mês com saída menor que a prevista (os dois casos testados): ' + nMais + '/' + nMenos);
   const sp = lin('Consultoria Especial'); assert.match(sp, /text-amber-700 dark:text-amber-300"><span title="Categoria do Dashboard sem par na Programação[^"]*">⚠ Consultoria Especial <span class="text-\[10px\]">\(sem par\)<\/span>/); assert.match(sp, /sem variação calculada/, 'sem projetado: Var. % não é calculada');
-  const nd = lin('Nota de Débito'); assert.ok(nd.includes('>' + fn(-12345.67) + '<'), 'projetado da ND em setembro'); assert.match(nd, /▲<\/span> \+100,0%/, 'setembro: realizado 0 contra projetado de 12.345,67 de saída = saída menor (▲)'); assert.match(nd, /sem variação calculada/, 'dezembro: projetado zero não calcula a variação');
+  const nd = lin('Nota de Débito'); assert.ok(nd.includes('>' + fn(-12345.67) + '<'), 'projetado da ND em setembro'); assert.match(nd, /text-emerald-600[^>]*"><span aria-hidden="true">▼<\/span> −100,0%/, 'setembro: realizado 0 contra projetado de 12.345,67 de saída = pagou menos: −100,0% VERDE'); assert.match(nd, /sem variação calculada/, 'dezembro: projetado zero não calcula a variação');
   const sd = lin('SALDO ACUMULADO'); assert.ok(sd.includes('>' + fn(EXP.acc['2026-11']) + '<') && sd.includes('>' + fn(EXP.accP['2026-12']) + '<'), 'realizado digitado de nov e projetado de dez'); assert.ok(!sd.includes('>' + fn(r2(EXP.acc['2026-11'] + 1)) + '<'));
   assert.match(sd, /sem realizado<\/span>/, 'dezembro sem saldo digitado: –'); const si = lin('SALDO INICIAL'); assert.ok(si.includes('>' + fn(EXP.ant) + '<'), 'saldo inicial de setembro = fechamento de agosto digitado');
   assert.match(h.match(/<table id="rxp-tab"[\s\S]*?<thead>[\s\S]*?<\/thead>/)[0], /dez\/2026 <span[^>]*title="Mês em andamento: realizado até 08\/12\/2026">parcial<\/span>/);
@@ -344,7 +362,7 @@ test('CN · tela: valores da tabela (R$ pt-BR sem símbolo), saídas negativas e
 test('CN · tela: avisos em âmbar com as categorias sem par (e como parear), no topo da tela', async () => {
   const { html } = await abre(), h = html(), av = h.match(/id="rxp-avisos">([\s\S]*?)<\/div><\/div>|id="rxp-avisos">([\s\S]*?)<div class="grid/);
   assert.ok(av, 'bloco de avisos'); const t = av[0]; assert.match(t, /bg-amber-500\/10 text-amber-700 dark:text-amber-300/); assert.match(t, /Categorias do Dashboard sem par na Programação/); assert.match(t, /<b>Consultoria Especial<\/b>/); assert.match(t, new RegExp(brl(5000.5).replace(/[$]/g, '\\$')), 'com o valor'); assert.match(t, /MAPA/);
-  assert.ok(h.indexOf('id="rxp-avisos"') < h.indexOf('id="rxp-cards"'), 'aviso acima dos cartões');
+  assert.ok(h.indexOf('id="rxp-avisos"') < h.indexOf('id="rxp-c1"'), 'aviso acima dos gráficos');
 });
 test('CO · filtro do realizado: o módulo pede ao Dashboard o cliente e as contas da configuração (REAL) e diz isso na linha de fonte, sem legenda no rodapé', async () => {
   let pedido = null; const { dash } = loadDash(), espia = { rxp: async o => { pedido = dup(o); return dash.rxp(o) } }, { fx } = loadFluxo(), t = loadRxp({ fx, dash: espia, hoje: HOJE });
@@ -366,14 +384,30 @@ test('CO · avisos do filtro em âmbar: sem entradas do cliente, conta sem lanç
   assert.match(semCl, /não tem a coluna <b>CLASSIFICACAO<\/b>: as saídas de fornecedores seguem a regra anterior por categoria e natureza/);
   const vazio = await abre({ d: { dados: DADOS({ r: [] }) } }).then(t => t.html()); assert.ok(!/Não encontrei <b>entradas de/.test(vazio), 'base vazia: o aviso de base não publicada basta');
 });
-test('CN · tela: gráficos Chart.js — saldo (realizado linha cheia índigo, projetado pontilhado cinza, sem a linha "Hoje") e barras agrupadas Realizado x Projetado', async () => {
+test('CS · V78 · tela: gráficos Chart.js — saldo acumulado em COLUNAS (realizado cheio, projetado translúcido com borda) e "Saídas Mensal" só com saídas e o valor acima de cada coluna', async () => {
   const { charts } = await abre(); assert.equal(charts.length, 2); const [c1, c2] = charts;
-  assert.equal(c1.el.id, 'rxp-c1'); assert.equal(c1.cfg.type, 'line'); const [re, pr] = c1.cfg.data.datasets; assert.equal(re.label, 'Realizado'); assert.equal(pr.label, 'Projetado');
-  assert.equal(re.borderColor, '#4338ca'); assert.equal(re.borderDash, undefined, 'realizado: linha cheia'); assert.deepEqual(arr(pr.borderDash), [3, 5], 'projetado: pontilhado'); assert.equal(pr.borderColor, '#64748b');
-  assert.deepEqual(arr(c1.cfg.data.labels), ['Início', 'set/2026', 'out/2026', 'nov/2026', 'dez/2026']); assert.deepEqual(arr(re.data), [EXP.ant, EXP.acc['2026-09'], EXP.acc['2026-10'], EXP.acc['2026-11'], null], 'ponto Início = fechamento do mês anterior ao período; dezembro sem saldo digitado = sem ponto'); assert.equal(re.spanGaps, false); assert.equal(pr.data[0], 2500000); assert.equal(pr.data[4], EXP.accP['2026-12']);
-  assert.equal(c1.cfg.options.plugins.rxpHoje, undefined, 'V76: sem a linha "Hoje"'); assert.ok(!(c1.cfg.plugins || []).some(p => p.id == 'rxpHoje')); assert.equal(c1.cfg.options.plugins.datalabels.display, false);
-  assert.equal(c2.el.id, 'rxp-c2'); assert.equal(c2.cfg.type, 'bar'); assert.deepEqual(arr(c2.cfg.data.datasets.map(d => d.label)), ['Entradas · Projetado', 'Entradas · Realizado', 'Saídas · Projetado', 'Saídas · Realizado']);
-  assert.deepEqual(arr(c2.cfg.data.datasets[1].data), MS.map(m => EXP.ent[m])); assert.deepEqual(arr(c2.cfg.data.datasets[3].data), MS.map(m => EXP.sai[m]));
+  assert.equal(c1.el.id, 'rxp-c1'); assert.equal(c1.cfg.type, 'bar', 'V78: o saldo acumulado passou de linha para coluna'); const [re, pr] = c1.cfg.data.datasets; assert.equal(re.label, 'Realizado'); assert.equal(pr.label, 'Projetado');
+  for (const d of [re, pr]) { assert.equal(d.borderDash, undefined, 'sem resto do gráfico de linha'); assert.equal(d.tension, undefined); assert.equal(d.pointRadius, undefined); assert.equal(d.pointStyle, undefined) }
+  assert.equal(re.borderColor, '#4338ca'); assert.equal(re.backgroundColor({ dataIndex: 2 }), '#4338ca', 'meses fechados: coluna cheia'); assert.equal(re.backgroundColor({ dataIndex: 3 }), '#4338ca88', 'dezembro (mês em andamento): coluna mais clara');
+  assert.equal(pr.borderColor, '#64748b'); assert.equal(pr.backgroundColor, '#64748b55', 'projetado: translúcido com borda');
+  assert.deepEqual(arr(c1.cfg.data.labels), ['set/2026', 'out/2026', 'nov/2026', 'dez/2026'], 'V77: um ponto por mês, sem o ponto "Início"'); assert.deepEqual(arr(re.data), [EXP.acc['2026-09'], EXP.acc['2026-10'], EXP.acc['2026-11'], null], 'saldo FINAL acumulado de cada mês (saldo bancário digitado); dezembro sem saldo digitado = sem coluna'); assert.deepEqual(arr(pr.data), MS.map(m => EXP.accP[m]), 'projetado = saldo acumulado da Programação em cada fim de mês');
+  assert.equal(c1.cfg.options.plugins.rxpHoje, undefined, 'V76: sem a linha "Hoje"'); assert.ok(!(c1.cfg.plugins || []).some(p => p.id == 'rxpHoje')); assert.equal(c1.cfg.options.plugins.datalabels.display, false, 'o saldo não leva valor sobre as colunas'); assert.equal(c1.cfg.options.plugins.legend.position, 'bottom');
+  assert.match(c1.cfg.options.plugins.tooltip.callbacks.label({ dataset: re, datasetIndex: 0, dataIndex: 3, parsed: { y: 1234.5 } }), /Realizado: .*1\.234,50 \(realizado até 08\/12, mês em andamento\)/, 'o aviso do mês em andamento continua no tooltip');
+  assert.equal(c2.el.id, 'rxp-c2'); assert.equal(c2.cfg.type, 'bar'); assert.deepEqual(arr(c2.cfg.data.datasets.map(d => d.label)), ['Saídas · Projetado', 'Saídas · Realizado'], 'V78: SÓ saídas');
+  assert.deepEqual(arr(c2.cfg.data.datasets[0].data), MS.map(m => projSai(m)), 'saídas projetadas (valor positivo)'); assert.deepEqual(arr(c2.cfg.data.datasets[1].data), MS.map(m => EXP.sai[m]));
+  assert.equal(c2.cfg.data.datasets[0].backgroundColor, '#e11d4855'); assert.equal(c2.cfg.data.datasets[1].backgroundColor, '#e11d48');
+  const dl = c2.cfg.options.plugins.datalabels; assert.equal(dl.anchor, 'end'); assert.equal(dl.align, 'end', 'o valor fica na camada externa, acima da coluna'); assert.equal(dl.clip, false); assert.equal(dl.color, '#1e293b', 'texto em tinta de texto, não na cor da série');
+  assert.equal(dl.formatter(5277267.4), '5.277.267', 'reais inteiros, sem R$ nem centavos, com ponto de milhar'); assert.equal(dl.formatter(999.5), '1.000'); assert.equal(dl.formatter(0), '0'); assert.equal(dl.formatter(null), '');
+  assert.equal(dl.display({ dataset: { data: [10, null] }, dataIndex: 0 }), 'auto', 'em tela estreita o rótulo que sobrepõe outro some (auto) em vez de ficar por cima'); assert.equal(dl.display({ dataset: { data: [10, null] }, dataIndex: 1 }), false, 'mês sem realizado: sem rótulo'); assert.ok(c2.cfg.options.layout.padding.top >= 20, 'folga em cima para o rótulo não ser cortado');
+  assert.deepEqual(arr(c2.cfg.options.plugins.legend && [c2.cfg.options.plugins.legend.position]), ['bottom']); assert.ok(!c2.cfg.data.datasets.some(d => /Entradas/.test(d.label)));
+});
+test('CR · V77/V78: com o período a partir de outubro, o gráfico de saldo começa no saldo FINAL acumulado de outubro (sem ponto "Início"); o fechamento de setembro só alimenta o saldo inicial', async () => {
+  const t = await abre({ admin: true }); t.rxp.per('de', '2026-10'); await new Promise(r => setTimeout(r, 30));
+  const c1 = t.charts[t.charts.length - 2].cfg, [re, pr] = c1.data.datasets;
+  assert.deepEqual(arr(c1.data.labels), ['out/2026', 'nov/2026', 'dez/2026']); assert.deepEqual(arr(re.data), [EXP.acc['2026-10'], EXP.acc['2026-11'], null]); assert.deepEqual(arr(pr.data), ['2026-10', '2026-11', '2026-12'].map(m => EXP.accP[m]));
+  const M = t.rxp._modelo(); assert.equal(M.lin.ini.R[0], EXP.acc['2026-09'], 'o saldo inicial de outubro continua sendo o fechamento de setembro'); assert.equal(re.backgroundColor({ dataIndex: 2 }), '#4338ca88', 'dezembro: a coluna em andamento acompanha o novo índice'); assert.equal(re.backgroundColor({ dataIndex: 1 }), '#4338ca');
+  const c2 = t.charts[t.charts.length - 1].cfg; assert.deepEqual(arr(c2.data.labels), ['out/2026', 'nov/2026', 'dez/2026'], 'o gráfico de saídas também segue o De/Até');
+  assert.ok(!/'Início'/.test(ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, '')), 'sem o rótulo Início no código do gráfico');
 });
 test('CQ · V76: gráficos de linha e de coluna sem linhas de fundo — nenhuma grade e nenhuma linha de borda dos eixos (os rótulos continuam)', async () => {
   for (const escuro of [false, true]) {
@@ -384,6 +418,24 @@ test('CQ · V76: gráficos de linha e de coluna sem linhas de fundo — nenhuma 
 test('CQ · V76: no Excel os dois gráficos nativos saem sem grade (opção semGrade) e o gerador padrão continua com grade nos demais relatórios', () => {
   const src = ler('js/modulos/realizado_projetado.js'), xp = ler('js/core/xlsx_pro.js'); assert.equal((src.match(/semGrade: true/g) || []).length, 2, 'os dois gráficos do Excel'); assert.match(xp, /grid: !horiz && !spec\.semGrade/, 'sem a opção, a grade continua como antes'); assert.match(ler('index.html'), /js\/core\/xlsx_pro\.js\?v=20261209-cw"/, 'xlsx_pro.js mudou na V76: carimbo novo para o navegador não usar a cópia antiga');
   for (const f of ['dashboard.js', 'reidi.js', 'faturas.js', 'fundo_reserva.js', 'contas_receber.js', 'fluxo_caixa.js']) assert.ok(!/semGrade/.test(ler('js/modulos/' + f)), f + ' não muda');
+});
+test('CS · V78 · Excel e PDF seguem a tela: Var. % das saídas invertida e colorida pelo ser bom/ruim, 2 gráficos nativos novos, legendas reescritas; nada de faixa de equilíbrio no código', () => {
+  const src = ler('js/modulos/realizado_projetado.js'), cod = src.replace(/\/\*[\s\S]*?\*\//g, ''), rel = ler('js/core/xlsx_rel.js'), idx = ler('index.html');
+  assert.ok(!/\bLIM\b/.test(cod) && !/equilíbrio/i.test(cod), 'sem faixa de equilíbrio (nem variável, nem texto) no código do módulo'); assert.ok(!/'eq'[^;]*LIM|a <= LIM/.test(cod));
+  assert.match(cod, /OPEN = true,/, 'V78: categorias de saída abertas por padrão');
+  /* Excel: a coluna Var. % usa o formato certo por linha (saídas: + vermelho / − verde; demais: + verde / − vermelho) e o número já vem na regra das saídas */
+  assert.match(cod, /nf: 'pctV', nfr: x => x\.s \? 'pctS' : 'pctV'/); assert.match(cod, /k: 'sai', s: 1 \}\]/, 'linha (−) SAÍDAS marcada como saída'); assert.match(cod, /k: 'cat', s: 1 \}/, 'categorias marcadas como saída'); assert.match(cod, /return vx\(a, b, !!x\.s\)/);
+  assert.ok(!/k: 'sai' \}, \{ t: 'SALDO INICIAL'|\{ t: 'SALDO DO PERÍODO', L: m\.lin\.sal, k: 'sai', s/.test(cod), 'SALDO DO PERÍODO não é saída');
+  assert.match(rel, /pctV: '\[Color10\]\+0\.0%;\[Red\]-0\.0%;0\.0%'/, 'positivo verde, negativo vermelho'); assert.match(rel, /pctS: '\[Red\]\+0\.0%;\[Color10\]-0\.0%;0\.0%'/, 'positivo vermelho, negativo verde (saídas)'); assert.match(rel, /const nn = \(c\.nfr && c\.nfr\(row, i\)\) \|\| c\.nf, nf = nn \? NF\[nn\] : null/);
+  assert.match(idx, /js\/core\/xlsx_rel\.js\?v=20261209-cy"/, 'xlsx_rel.js mudou na V78: carimbo novo para o navegador não usar a cópia antiga');
+  assert.match(cod, /Var\. % = quanto o realizado ficou acima \(\+\) ou abaixo \(−\) do projetado\./); assert.match(cod, /pagou menos que o previsto = verde \(−\), pagou mais = vermelho \(\+\)/); assert.ok(!/até ±0,5%/.test(cod));
+  /* Excel: gráfico de saldo em colunas; "Saídas Mensal" só com as duas séries de saída e rótulo de valor; tabela "Dados dos gráficos" só com o que os gráficos usam */
+  assert.match(cod, /R0\.chart\(\{ kind: 'col', title: 'Saldo de Caixa Acumulado \(fim de cada mês\)'/); assert.ok(!/kind: 'line'/.test(cod), 'não sobrou gráfico de linha');
+  assert.match(cod, /R0\.chart\(\{ kind: 'col', title: 'Saídas Mensal'[\s\S]*?series: \[Object\.assign\(sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true \}\)\] \}\)/); assert.ok(!/Entradas vs Saídas|'Entradas · (Projetado|Realizado)'/.test(cod));
+  assert.match(cod, /linhas = \[\['Mês', 'Saldo · Realizado', 'Saldo · Projetado', 'Saídas · Projetado', 'Saídas · Realizado'\]\]/); assert.match(cod, /\[x\.lb, G\.saldoR\[i\], G\.saldoP\[i\], G\.saiP\[i\], G\.saiR\[i\]\]/);
+  /* PDF: a cor do Var. % vem do tom bom/ruim (não do sinal) e a nota do rodapé tem a regra nova */
+  assert.match(cod, /t == 'bom' \? \[4, 120, 87\] : t == 'ruim' \? \[190, 18, 60\] : \[100, 116, 139\]/); assert.match(cod, /add\('\(-\) SAÍDAS', m\.lin\.sai, 1, 1\)/); assert.match(cod, /add\('   ' \+ \(l\.semPar \? '\(sem par\) ' : ''\) \+ l\.k, l, 0, 1\)/);
+  assert.match(cod, /Saídas \(aparecem negativas\): \(\|Realizado\| - \|Projetado\|\) \/ \|Projetado\|, pagou menos que o previsto = verde \(-\), pagou mais = vermelho \(\+\)\. 0,0% só quando os valores são iguais/);
 });
 test('CN · tela: modo escuro troca as cores dos gráficos (índigo claro sobre fundo escuro)', async () => {
   const { fx } = loadFluxo(), { dash } = loadDash(), t = loadRxp({ fx, dash, hoje: HOJE }); t.ctx.document.documentElement.classList.contains = c => c == 'dark'; await t.rxp.show();
@@ -447,19 +499,19 @@ test('CP · valores digitados inválidos no banco são ignorados (texto, mês fo
   const t = await abre({ saldos: sujo, admin: true }), S = t.rxp._saldos().s;
   assert.deepEqual(dup(S), { '2026-09': { [PRINC]: 1000 }, '2026-10': { [PRINC]: 10, [BEOP]: 20 } }); assert.equal(t.rxp._modelo().lin.acc.R[1], 30); assert.equal(t.rxp._modelo().lin.acc.R[0], null);
 });
-test('CP · nenhum saldo digitado: realizado do saldo fica “–” em tudo (tabela, cartões, gráfico), o aviso explica e o resto do relatório segue', async () => {
+test('CP · nenhum saldo digitado: realizado do saldo fica “–” em tudo (tabela, gráfico), o aviso explica e o resto do relatório segue', async () => {
   const { M } = await modelo({ saldos: null });
   assert.ok(M.lin.acc.R.every(v => v == null) && M.lin.ini.R.every(v => v == null)); assert.equal(M.lin.acc.T.R, null); assert.equal(M.lin.ini.T.R, null); assert.equal(M.G.saldoR.every(v => v == null), true); assert.equal(M.saldos.algum, false);
   MS.forEach((m, i) => { assert.equal(M.lin.ent.R[i], EXP.ent[m]); assert.equal(M.lin.sai.R[i], -EXP.sai[m]) });
   const nad = await abre({ saldos: null }), adm = await abre({ saldos: null, admin: true });
-  assert.match(nad.html(), /Ainda não há <b>saldo bancário real<\/b> digitado para este período: o saldo realizado fica “–”\. Peça ao administrador/); assert.match(adm.html(), /Digite no quadro “Saldo bancário real” logo abaixo dos cartões/);
-  assert.match(nad.html(), /Sem saldo bancário digitado no período/); assert.match(nad.html(), /Sem saldo bancário digitado de um mês fechado/); assert.match(nad.html(), /id="rxp-tab"/);
+  assert.match(nad.html(), /Ainda não há <b>saldo bancário real<\/b> digitado para este período: o saldo realizado fica “–”\. Peça ao administrador/); assert.match(adm.html(), /Digite no quadro “Saldo bancário real” logo abaixo dos avisos/);
+  assert.match(nad.html(), /id="rxp-tab"/);
   assert.ok(!/Falta o <b>saldo bancário real/.test(nad.html()), 'um aviso só, não um por mês');
 });
 test('CP · quadro "Saldo bancário real": só o administrador vê; mês anterior ao período + um por mês; um campo por conta; total; salvar e descartar', async () => {
   const nao = await abre(); assert.ok(!/id="rxp-sd"/.test(nao.html()) && !/data-sd=/.test(nao.html()) && !/Salvar saldos/.test(nao.html()), 'quem não é administrador não vê o quadro');
   const t = await abre({ admin: true }), h = t.html(), q = h.match(/<details class="card" id="rxp-sd"[\s\S]*?<\/details>/)[0];
-  assert.ok(h.indexOf('id="rxp-cards"') < h.indexOf('id="rxp-sd"') && h.indexOf('id="rxp-sd"') < h.indexOf('id="rxp-c1"'), 'logo abaixo dos cartões e acima dos gráficos');
+  assert.ok(h.indexOf('id="rxp-fonte"') < h.indexOf('id="rxp-sd"') && h.indexOf('id="rxp-sd"') < h.indexOf('id="rxp-c1"'), 'o quadro dos saldos fica abaixo do aviso/fonte e acima dos gráficos');
   assert.match(q, /Saldo bancário real \(fechamento do mês\)/); assert.match(q, /só o administrador vê e digita · 3 de 4 meses digitados/); assert.doesNotMatch(q, /<details[^>]* open/, 'já há saldos digitados: começa recolhido');
   assert.match(q, /Principal <span[^>]*>13010565<\/span>/); assert.match(q, /Beop <span[^>]*>13010584<\/span>/);
   const campos = t.campos(); assert.equal(campos.length, 10, '5 linhas (ago + set a dez) × 2 contas'); assert.deepEqual(campos.slice(0, 2).map(c => [c.dataset.m, c.dataset.c]), [['2026-08', PRINC], ['2026-08', BEOP]]); assert.deepEqual(campos.slice(-2).map(c => [c.dataset.m, c.dataset.c]), [['2026-12', PRINC], ['2026-12', BEOP]]);
@@ -491,7 +543,7 @@ test('CP · salvar: relê o banco, troca só o que o administrador MUDOU (preser
   assert.equal(t.B.gravadas.length, 1); const g = t.B.gravadas[0]; assert.equal(g.k, 'rxp_saldos'); assert.equal(g.a, 'Saldos bancários (digitado)'); assert.equal(g.d.v, 1);
   assert.deepEqual(dup(g.d.s['2026-12']), { [PRINC]: 100000.1, [BEOP]: 50000.05 }); assert.equal(g.d.s['2026-10'][PRINC], 1950000); assert.equal(g.d.s['2026-10'][BEOP], 480000.5, 'a outra conta de outubro ficou');
   assert.deepEqual(dup(g.d.s['2027-03']), { [PRINC]: 7, [BEOP]: 8 }, 'mês de fora do período preservado'); assert.equal(g.d.s['2026-09'][PRINC], 999, 'o que o administrador não tocou ficou como o outro administrador deixou'); assert.deepEqual(dup(g.d.s['2026-08']), dup(SALDOS['2026-08']));
-  const m = t.rxp._modelo(); assert.equal(m.lin.acc.R[3], 150000.15, 'dezembro agora tem saldo'); assert.equal(m.lin.acc.R[1], r2(1950000 + 480000.5)); assert.equal(m.K.atual.m, '2026-12'); assert.equal(t.rxp._saldos().s['2026-12'][PRINC], 100000.1);
+  const m = t.rxp._modelo(); assert.equal(m.lin.acc.R[3], 150000.15, 'dezembro agora tem saldo'); assert.equal(m.lin.acc.R[1], r2(1950000 + 480000.5)); assert.equal(t.rxp._saldos().s['2026-12'][PRINC], 100000.1);
   assert.match(t.html(), /✔ Saldos salvos \(3 valores alterados\)\./); assert.match(t.html(), /4 de 4 meses digitados/); assert.equal(t.campo(idc('2026-12', PRINC)).value, brn(100000.1), 'o campo mostra o valor salvo, formatado');
   assert.ok(g.d.s['2026-12'][PRINC] === 100000.1 && typeof g.d.s['2026-12'][BEOP] == 'number', 'gravado como número (R$, 2 casas)');
 });
@@ -545,4 +597,116 @@ test('CP · atualização automática (a cada minuto): não refaz a tela por bai
   t.ctx.document.activeElement = { closest: () => null }; await t.rxp._carrega(true);
   assert.ok(t.B.ler > lidas); assert.equal(t.rxp._modelo().lin.acc.R[3], 33, 'fora do quadro a mudança de outro administrador aparece'); assert.equal(t.campo(idc('2026-12', PRINC)).value, brn(11));
   const s2 = await abre({ admin: true }); s2.B.dados.s['2026-12'] = { [PRINC]: 5, [BEOP]: 6 }; await s2.rxp._carrega(true); assert.equal(s2.rxp._modelo().lin.acc.R[3], 11, 'a leitura que não mudou o resto também atualiza só o saldo');
+});
+
+/* ---------- 9) pedido CT · V79: clicar no valor (Projetado ou Realizado) abre os lançamentos ---------- */
+const ESPERA_CATS = async () => (await modelo()).M.cats.map(c => c.k);
+test('CT · V79 · leitores: dash.rxp() devolve os lançamentos contados (lanc) e fluxo.rxp() os lançamentos da Programação (itens) e as entradas por semana (entSem) — só leitura, mesmos totais dos valores', async () => {
+  const { dash } = loadDash(), d = await dash.rxp(FILTRO);
+  assert.equal(d.lanc.length, d.fonte.nEnt + d.fonte.nSai, 'um lançamento por entrada e por saída contada'); assert.equal(d.lanc.filter(x => x.t == 'ent').length, 6); assert.equal(d.lanc.filter(x => x.t == 'sai').length, 11);
+  MS.forEach(m => { assert.equal(r2(d.lanc.filter(x => x.t == 'ent' && x.m == m).reduce((t, x) => t + x.v, 0)), d.meses[m].ent, 'entradas ' + m); assert.equal(r2(d.lanc.filter(x => x.t == 'sai' && x.m == m).reduce((t, x) => t + x.v, 0)), d.meses[m].sai, 'saídas ' + m);
+    Object.entries(d.cats[m] || {}).forEach(([c, v]) => assert.equal(r2(d.lanc.filter(x => x.t == 'sai' && x.m == m && x.c == c).reduce((t, x) => t + x.v, 0)), v, 'categoria ' + c + ' ' + m)) });
+  const nd = d.lanc.find(x => x.c == 'Notas de Débito'); assert.equal(nd.bk, 'CSD', 'rótulo do banco da conta Principal'); assert.equal(d.lanc.find(x => x.co == BEOP).bk, 'BEOP'); assert.deepEqual([nd.t, nd.m, nd.d, nd.v, nd.co], ['sai', '2026-12', '2026-12-03', 12345.67, PRINC], 'a ND de setembro foi PAGA em dezembro: o lançamento está em dezembro');
+  assert.ok(!d.lanc.some(x => x.v == 7777 || x.v == 3333.33 || x.v == 999.99 || x.v == 70000 || x.v == 1000), 'o que a regra do REAL não conta fica de fora da lista');
+  const { fx } = loadFluxo(), s = await fx.rxp();
+  assert.equal(s.itens.length, PROT.length + OUTR.length); assert.equal(s.itens.filter(x => x.s == 'P').length, PROT.length); assert.equal(s.itens.filter(x => x.s == 'O').length, OUTR.length);
+  MS.forEach((m, i) => assert.equal(r2(s.itens.filter(x => x.d.startsWith(m)).reduce((t, x) => t + x.v, 0)), projSai(m), 'itens de ' + m + ' somam as saídas projetadas'));
+  assert.deepEqual(arr(Object.keys(s.entSem)), MS); assert.equal(s.entSem['2026-09'].length, 4); assert.deepEqual(dup(s.entSem['2026-09'][3]), { a: '2026-09-22', b: '2026-09-30', v: ENT_P }); assert.equal(s.entSem['2026-09'][0].v, 0);
+  MS.forEach((m, i) => assert.equal(r2(s.entSem[m].reduce((t, x) => t + x.v, 0)), s.R.ent[i], 'semanas de ' + m + ' somam as entradas projetadas'));
+  const p2 = await fx.rxp('2026-10', '2026-11', true); assert.equal(p2.itens.length, 5, 'só os lançamentos dos meses pedidos'); assert.ok(p2.itens.every(x => x.d >= '2026-10' && x.d < '2026-12')); assert.deepEqual(arr(Object.keys(p2.entSem)), ['2026-10', '2026-11']);
+  s.itens[0].v = -1; assert.equal((await fx.rxp('2026-09', '2026-12', true)).itens[0].v, 100000.10, 'o leitor devolve cópias: mexer no resultado não mexe na base da Programação');
+});
+test('CT · V79 · lancamentos(): TODA célula clicável (Projetado e Realizado × Entradas, Saídas e cada categoria × cada mês e Total acumulado) abre uma lista cuja soma é igual ao valor da célula', async () => {
+  const { rxp, P, D, M } = await modelo(); let n = 0, abertas = 0;
+  for (const w of ['R', 'P']) for (const k of ['ent', 'sai', ...M.cats.map((_, ci) => 'c' + ci)]) for (const i of [0, 1, 2, 3, -1]) {
+    const L = k == 'ent' ? M.lin.ent : k == 'sai' ? M.lin.sai : M.cats[+k.slice(1)], v = i < 0 ? L.T[w] : L[w][i], d = rxp._lanc(M, P, D, w, k, i); n++;
+    if (v == null || Math.abs(v) < .005) { assert.equal(d, null, w + ' ' + k + ' ' + i + ' sem valor = nada a abrir'); continue }
+    abertas++; assert.ok(d, w + ' ' + k + ' ' + i); assert.equal(d.soma, v, w + ' ' + k + ' ' + i + ': a soma dos lançamentos é o valor da célula'); assert.equal(d.alvo, v); assert.equal(d.ok, true); assert.ok(d.n > 0);
+  }
+  assert.ok(abertas >= 50, 'muitas células abrem: ' + abertas + ' de ' + n);
+});
+test('CT · V79 · Realizado: entradas = só do cliente (inclusive “Tecon Salvador S.A.”), saídas = só Saída · Fornecedores das contas Principal e Beop; categoria do Dashboard cai na linha certa; ND de setembro paga em dezembro', async () => {
+  const { rxp, P, D, M } = await modelo(), L = (k, i, w = 'R') => rxp._lanc(M, P, D, w, k, i), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome);
+  const e11 = L('ent', 2); assert.equal(e11.n, 2); assert.equal(e11.soma, 887000); assert.deepEqual(arr(e11.L.R.map(x => x.v)), [880000, 7000]); assert.deepEqual(arr(e11.abas), ['R']); assert.ok(e11.L.R.every(x => x.t == 'ent'));
+  assert.equal(L('ent', 0).soma, 850000, 'o cliente BETA de setembro fica de fora'); assert.equal(L('ent', 3).soma, 100000, 'a FILIAL fica de fora');
+  const s12 = L('sai', 3); assert.equal(s12.n, 2); assert.equal(s12.soma, -62345.67); assert.deepEqual(arr(s12.L.R.map(x => x.v)), [-12345.67, -50000], 'saídas negativas, como na célula; ordenadas por data'); assert.ok(!s12.L.R.some(x => x.v == -999.99), 'CLASSIFICACAO diferente de FORNECEDORES fica de fora');
+  const nd = L(ci('Nota de Débito'), 3); assert.equal(nd.n, 1); assert.equal(nd.soma, -12345.67); assert.equal(nd.L.R[0].c, 'Notas de Débito', 'o nome do Dashboard (“Notas de Débito”) cai na linha “Nota de Débito” da Programação'); assert.equal(nd.L.R[0].d, '2026-12-03');
+  assert.equal(L(ci('Nota de Débito'), 0), null, 'em setembro o realizado da ND é zero: não há o que abrir'); assert.equal(L(ci('Nota de Débito'), 0, 'P').soma, -12345.67, 'mas o PROJETADO da ND está em setembro');
+  assert.equal(L(ci('Nota de Débito'), 3, 'P'), null, 'e em dezembro o projetado da ND é zero');
+  const loc = L(ci('Locação de Imóveis'), 1); assert.equal(loc.n, 1); assert.equal(loc.soma, -20000); assert.equal(loc.L.R[0].c, 'Aluguel de Imóveis');
+  const sp = L(ci('Consultoria Especial'), 1); assert.equal(sp.n, 1); assert.equal(sp.soma, -5000.5, 'categoria do Dashboard sem par também abre'); assert.equal(L(ci('Consultoria Especial'), 1, 'P'), null, 'e não tem projetado');
+  assert.equal(L('sai', -1).n, 11); assert.equal(L('sai', -1).soma, -r2(MS.reduce((t, m) => t + EXP.sai[m], 0))); assert.equal(L('ent', -1).n, 6); assert.equal(L('ent', -1).soma, r2(MS.reduce((t, m) => t + EXP.ent[m], 0)));
+  assert.equal(L('sai', 0).L.R.map(x => x.c).includes('Folha e Benefícios'), true);
+});
+test('CT · V79 · Projetado: saídas em duas listas (Protheus e Outras fontes), por categoria e por mês; entradas = semanas de ⚙ Parâmetros; Total acumulado = os meses que a coluna soma', async () => {
+  const { rxp, P, D, M } = await modelo(), L = (k, i) => rxp._lanc(M, P, D, 'P', k, i), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome);
+  const s = L('sai', 0); assert.deepEqual(arr(s.abas), ['P', 'O']); assert.equal(s.L.P.length, 3); assert.equal(s.L.O.length, 1); assert.equal(s.soma, -187346.32); assert.deepEqual(arr(s.L.P.map(x => x.t)), ['T1', 'T2', 'T3'], 'ordenado pelo vencimento'); assert.ok(s.L.P.concat(s.L.O).every(x => x.v < 0), 'saídas negativas, como na célula');
+  assert.deepEqual(arr(s.L.O.map(x => x.f)), ['CONSORCIADA X']); assert.equal(s.L.O[0].c, 'Nota de Débito'); assert.equal(s.L.O[0].h, 'PREVISTO');
+  const fo = L(ci('Folha e Benefícios'), 3); assert.equal(fo.n, 1); assert.equal(fo.soma, -100000.1); assert.equal(fo.L.P[0].t, 'T9'); assert.equal(fo.L.O.length, 0, 'sem lançamento de Outras fontes nessa categoria: lista vazia, aba continua existindo');
+  const e = L('ent', 0); assert.deepEqual(arr(e.abas), ['E']); assert.equal(e.n, 1, 'só as semanas com valor'); assert.deepEqual(dup(e.L.E[0]), { m: '2026-09', n: 4, a: '2026-09-22', b: '2026-09-30', v: ENT_P }); assert.equal(e.soma, ENT_P);
+  const et = L('ent', -1); assert.equal(et.n, 4); assert.equal(et.soma, ENT_P * 4, 'o Total soma os meses com realizado'); const st = L('sai', -1); assert.equal(st.n, 11); assert.equal(st.soma, -r2(MS.reduce((t, m) => t + projSai(m), 0)));
+  assert.equal(L('ini', 0), null); assert.equal(L('sal', 0), null); assert.equal(L('acc', 0), null, 'saldos não abrem'); assert.equal(L('c999', 0), null); assert.equal(L('sai', 9), null); assert.equal(L('sai', 1.5), null); assert.equal(rxp._lanc(M, P, D, 'X', 'sai', 0), null); assert.equal(rxp._lanc(null, P, D, 'P', 'sai', 0), null);
+  /* total do projetado numa leitura que só tem realizado até novembro: soma só os meses com realizado (projetado dos mesmos meses) */
+  const ate = await modelo({ hoje: '2026-11-20', d: { dados: { ...DADOS(), r: DADOS().r.filter(r => r[1] <= '2026-11-30') } } }), t = ate.rxp._lanc(ate.M, ate.P, ate.D, 'P', 'sai', -1);
+  assert.equal(t.ms.length, 3); assert.equal(t.soma, -r2(['2026-09', '2026-10', '2026-11'].reduce((q, m) => q + projSai(m), 0))); assert.equal(t.soma, ate.M.lin.sai.T.P);
+  assert.equal(ate.rxp._lanc(ate.M, ate.P, ate.D, 'R', 'sai', 3), null, 'mês sem realizado: nada a abrir no Realizado');
+});
+test('CT · V79 · conferência: se a lista não fecha com a célula (lançamento faltando ou valor diferente por centavos) a janela avisa em vez de dizer que confere', async () => {
+  const { rxp, P, D, M } = await modelo(), D2 = dup(D); D2.lanc = D2.lanc.filter(x => !(x.t == 'sai' && x.m == '2026-12' && x.v == 50000)); const f = rxp._lanc(M, P, D2, 'R', 'sai', 3);
+  assert.equal(f.ok, false); assert.equal(f.soma, -12345.67); assert.equal(f.alvo, -62345.67); const D3 = dup(D); D3.lanc.find(x => x.t == 'sai' && x.m == '2026-12' && x.v == 50000).v = 50000.5; assert.equal(rxp._lanc(M, P, D3, 'R', 'sai', 3).ok, false, 'meio real de diferença já não confere');
+  const D4 = dup(D); D4.lanc.find(x => x.t == 'sai' && x.m == '2026-12' && x.v == 50000).v = 50000.01; assert.equal(rxp._lanc(M, P, D4, 'R', 'sai', 3).ok, true, 'até 1 centavo de arredondamento passa');
+  const P2 = dup(P); P2.itens = P2.itens.filter(x => x.t != 'T1'); assert.equal(rxp._lanc(M, P2, D, 'P', 'sai', 0).ok, false); assert.equal(rxp._lanc(M, P2, D, 'P', 'sai', 0).n, 3);
+  const e = rxp._lanc(M, { ...P, entSem: {} }, D, 'P', 'ent', 0); assert.equal(e.n, 0); assert.equal(e.ok, false, 'sem a lista semanal o total não fecha');
+});
+test('CT · V79 · janela com lista que não fecha: mostra ⚠ com a diferença (não o “confere”)', async () => {
+  const { fx } = loadFluxo(), { dash } = loadDash(), d2 = { ...dash, rxp: async o => { const r = await dash.rxp(o); r.lanc = r.lanc.filter(x => !(x.m == '2026-12' && x.v == 50000)); return r } }, t = loadRxp({ fx, dash: d2, hoje: HOJE }); await t.rxp.show();
+  t.rxp.dr('R', 'sai', 3); assert.match(t.modal.h, /⚠ diferença de -?50\.000,00 em relação à tabela \(-62\.345,67\)/); assert.ok(!/✔ confere/.test(t.modal.h)); assert.match(t.modal.h, /dez\/2026 · 1 lançamento\(s\)/);
+});
+test('CT · V79 · tela: os valores de Entradas, Saídas e categorias (Projetado e Realizado) são botões que abrem os lançamentos; saldos, vazios e zeros não; há uma dica acima da tabela', async () => {
+  const t = await abre(), h = t.html(), M = t.rxp._modelo(), tab = h.match(/<table id="rxp-tab"[\s\S]*?<\/table>/)[0];
+  assert.match(h, /id="rxp-dica"[^>]*>Clique num valor de <b>Entradas<\/b>, <b>Saídas<\/b> ou de uma categoria, no <b>Projetado<\/b> \(Protheus e Outras fontes\) ou no <b>Realizado<\/b> \(Dashboard\)/);
+  const linhas = [...tab.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m => m[1]).filter(x => /<td/.test(x)), nome = x => x.match(/<td[^>]*>([\s\S]*?)<\/td>/)[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  for (const l of linhas) { const n = nome(l), b = (l.match(/onclick="rxp\.dr\(/g) || []).length; if (/^SALDO/.test(n)) assert.equal(b, 0, n + ': saldo não abre'); else if (/ENTRADAS|SAÍDAS/.test(n)) assert.ok(b >= 8, n + ': Projetado e Realizado de cada mês e do Total abrem') }
+  let esperadas = 0; for (const w of ['R', 'P']) for (const k of ['ent', 'sai', ...M.cats.map((_, ci) => 'c' + ci)]) for (const i of [0, 1, 2, 3, -1]) { const L = k == 'ent' ? M.lin.ent : k == 'sai' ? M.lin.sai : M.cats[+k.slice(1)], v = i < 0 ? L.T[w] : L[w][i]; const tem = v != null && Math.abs(v) >= .005; assert.equal(h.includes(`onclick="rxp.dr('${w}','${k}',${i})"`), tem, w + k + i); if (tem) esperadas++ }
+  assert.equal((h.match(/onclick="rxp\.dr\(/g) || []).length, esperadas, 'nenhum botão a mais');
+  const sp = 'c' + M.cats.findIndex(c => c.k == 'Consultoria Especial'); assert.ok(h.includes(`rxp.dr('R','${sp}',1)`) && !h.includes(`rxp.dr('P','${sp}',1)`), 'sem par: abre o realizado, o projetado é 0,00 e não abre');
+  assert.match(tab, /<button type="button" class="rxp-dr [^"]*" data-dr="P" onclick="rxp\.dr\('P','ent',0\)" title="Ver os lançamentos do projetado \(Protheus e Outras fontes\)" aria-label="Ver os lançamentos do projetado \(Protheus e Outras fontes\): 900\.000,00">900\.000,00<\/button>/);
+  assert.match(tab, /data-dr="R" onclick="rxp\.dr\('R','sai',-1\)" title="Ver os lançamentos do realizado \(Dashboard\)"/);
+  const sem = await abre({ saldos: null, hoje: '2026-10-20', d: { dados: { ...DADOS(), r: DADOS().r.filter(r => r[1] <= '2026-10-31') } } }); assert.ok(!sem.html().includes("rxp.dr('R','ent',2)") && !sem.html().includes("rxp.dr('R','sai',3)"), 'mês sem realizado (–) não tem botão');
+});
+test('CT · V79 · janela: Projetado (−) SAÍDAS abre com as abas Protheus e Outras fontes, categoria, total que confere com a tabela; trocar de aba, filtrar e ordenar', async () => {
+  const t = await abre(), lidas = t.B.ler; t.rxp.dr('P', 'sai', 0); const h = t.modal.h, linhas = x => (x.match(/<tr class="border-t/g) || []).length;
+  assert.equal(t.modal.n, 1); assert.match(h, /<h2 class="text-lg font-bold mb-1">\(−\) Saídas · Projetado<\/h2>/); assert.match(h, /set\/2026 · 4 lançamento\(s\) · total <b class="tabular-nums text-rose-600 dark:text-rose-400">-187\.346,32<\/b> <span class="text-emerald-600 dark:text-emerald-400">✔ confere com a tabela<\/span>/);
+  assert.match(h, /role="tablist"/); assert.match(h, /id="rxp-dt-P"[^>]*aria-selected="true"/); assert.match(h, /id="rxp-dt-O"[^>]*aria-selected="false"/); assert.match(h, /Protheus<span[^>]*>3 lançamento\(s\) · -175\.000,65/); assert.match(h, /Outras fontes<span[^>]*>1 lançamento\(s\) · -12\.345,67/);
+  for (const c of ['Vencimento', 'Fornecedor', 'Título', 'Histórico', 'Categoria', 'Valor (R$)']) assert.ok(h.includes('>' + c + '</th>'), c); assert.equal(linhas(h), 3, 'a aba Protheus abre primeiro'); assert.ok(h.includes('FORN A') && h.includes('NF T1') && h.includes('10/09/2026'));
+  assert.match(h, /data-sort-key="rxp-dr-Pc"/); assert.match(h, /id="rxp-drq"[^>]*oninput="rxp\.drq\(this\.value\)"/);
+  t.rxp.dra('O'); const o = t.els['rxp-drw'].innerHTML; assert.equal(linhas(o), 1); assert.ok(o.includes('CONSORCIADA X') && o.includes('PREVISTO') && o.includes('Nota de Débito') && o.includes('20/09/2026')); for (const c of ['Data prevista', 'Setor', 'Responsável', 'Status']) assert.ok(o.includes('>' + c + '</th>'), c);
+  assert.match(o, /id="rxp-dt-O"[^>]*aria-selected="true"/); t.rxp.dra('P'); t.rxp.drq('seguros'); const f = t.els['rxp-drc'].innerHTML; assert.equal(linhas(f), 1); assert.ok(f.includes('FORN B') && !f.includes('FORN A')); assert.match(f, /id="rxp-drf">Filtro: 1 de 3 lançamento\(s\) · soma <b class="tabular-nums">-30\.000,55<\/b>/);
+  t.rxp.drq('30.000,55'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1, 'filtra também pelo valor'); t.rxp.drq('zzzz'); assert.match(t.els['rxp-drc'].innerHTML, /Nenhum lançamento com esse texto\./); t.rxp.drq(''); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 3);
+  t.rxp.drq('seguros'); t.rxp.dra('O'); assert.equal(t.rxp._dr().q, '', 'trocar de aba limpa o filtro'); assert.equal(linhas(t.els['rxp-drw'].innerHTML), 1, 'a lista da outra aba aparece inteira'); t.rxp.dra('P');
+  t.rxp.dra('O'); t.rxp.drq('NOTA DE DEBITO'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1, 'o filtro ignora maiúsculas e acentos (campo e lista)'); t.rxp.drq('débito'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1); t.rxp.dra('P');
+  t.rxp.dra('X'); assert.ok(t.els['rxp-drw'].innerHTML.includes('id="rxp-dt-P"'), 'aba inexistente não muda nada'); assert.equal(t.B.ler, lidas, 'abrir a janela não consulta o banco: usa o que a tela já carregou'); assert.equal(t.modal.n, 1);
+  t.rxp.dr('P', 'ini', 0); t.rxp.dr('R', 'sai', 99); assert.equal(t.modal.n, 1, 'célula que não abre não faz nada');
+});
+test('CT · V79 · janela: categoria única não repete a coluna Categoria; Realizado vem do Dashboard (sem abas) com cliente/fornecedor, título e conta; entradas projetadas listam as semanas', async () => {
+  const t = await abre(), M = t.rxp._modelo(), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome);
+  t.rxp.dr('P', ci('Folha e Benefícios'), 0); const f = t.modal.h; assert.match(f, /<h2[^>]*>Folha e Benefícios · Projetado<\/h2>/); assert.ok(!f.includes('>Categoria</th>'), 'categoria única: sem a coluna Categoria'); assert.match(f, /Protheus<span[^>]*>1 lançamento\(s\)/); assert.match(f, /Outras fontes<span[^>]*>0 lançamento\(s\)/);
+  t.rxp.dr('R', 'sai', 3); const r = t.modal.h; assert.match(r, /<h2[^>]*>\(−\) Saídas · Realizado<\/h2>/); assert.ok(!/role="tablist"/.test(r), 'o realizado tem uma lista só'); assert.match(r, /dez\/2026 · 2 lançamento\(s\) · total <b class="tabular-nums text-rose-600 dark:text-rose-400">-62\.345,67<\/b> .*confere com a tabela/);
+  for (const c of ['Data', 'Cliente / Fornecedor', 'Histórico', 'Título', 'Categoria', 'Conta', 'Valor (R$)']) assert.ok(r.includes('>' + c + '</th>'), c); assert.ok(r.includes('03/12/2026') && r.includes('Notas de Débito') && r.includes('CSD · 13010565') && r.includes('-12.345,67')); assert.match(r, /Realizado: lançamentos do Dashboard Financeiro — entradas de TECON SALVADOR S\/A/);
+  const nd = ci('Nota de Débito'); t.rxp.dr('P', nd, 0); assert.equal(t.rxp._dr().aba, 'O', 'Protheus vazio: abre direto em Outras fontes'); assert.match(t.modal.h, /id="rxp-dt-O"[^>]*aria-selected="true"/); t.rxp.dr('P', ci('Folha e Benefícios'), 0); assert.equal(t.rxp._dr().aba, 'P');
+  t.rxp.dr('R', 'ent', -1); const e = t.modal.h; assert.match(e, /<h2[^>]*>\(\+\) Entradas · Realizado<\/h2>/); assert.match(e, /Total acumulado · set\/2026 a dez\/2026 · 6 lançamento\(s\) · total <b class="tabular-nums">2\.767\.000,00<\/b>/); assert.ok(!e.includes('>Categoria</th>') && e.includes('Tecon Salvador S.A.'));
+  t.rxp.dr('P', 'ent', 1); const p = t.modal.h; assert.match(p, /<h2[^>]*>\(\+\) Entradas · Projetado<\/h2>/); assert.ok(!/role="tablist"/.test(p)); for (const c of ['Mês', 'Semana', 'Período', 'Valor (R$)']) assert.ok(p.includes('>' + c + '</th>'), c); assert.ok(p.includes('Semana 4') && p.includes('22/10/2026 a 31/10/2026') && p.includes('900.000,00') && p.includes('⚙ Parâmetros'));
+  assert.equal(t.els.mdb.style.maxWidth, '44rem', 'janela estreita para as entradas projetadas'); t.rxp.dr('R', 'sai', 0); assert.equal(t.els.mdb.style.maxWidth, '80rem');
+});
+test('CT · V79 · janela: texto vindo da planilha/Dashboard é escapado (nada de HTML solto) e a lista é cortada em 600 linhas com aviso e o filtro para achar o resto', async () => {
+  const pub = PUB(); pub.P[1][0] = '<img src=x onerror=alert(1)>'; pub.P[1][6] = '"><script>x</script>'; for (let n = 0; n < 650; n++) pub.P.push(['FORN ' + n, 'X' + n, 'NF', '2026-09-' + String(1 + n % 28).padStart(2, '0'), 1, 'Seguros', 'h' + n]);
+  const t = await abre({ f: { pub } }), M = t.rxp._modelo(), seg = 'c' + M.cats.findIndex(c => c.k == 'Seguros'); t.rxp.dr('P', seg, 0); const h = t.modal.h;
+  assert.ok(!h.includes('<img src=x') && !h.includes('<script>x'), 'sem HTML solto'); assert.ok(h.includes('&lt;img src=x onerror=alert(1)&gt;')); assert.ok(h.includes('&quot;&gt;&lt;script&gt;x&lt;/script&gt;'));
+  assert.equal((h.match(/<tr class="border-t/g) || []).length, 600); assert.match(h, /Mostrando os 600 primeiros de 651 lançamentos: use o filtro/); assert.match(h, /651 lançamento\(s\) · total/);
+  t.rxp.drq('forn 649'); const f = t.els['rxp-drc'].innerHTML; assert.equal((f.match(/<tr class="border-t/g) || []).length, 1); assert.ok(!/Mostrando os 600/.test(f)); assert.match(f, /Filtro: 1 de 651/);
+});
+test('CT · V79 · teclado e acessibilidade: abas com role=tab e setas; botões dos valores com aria-label; nada de onclick com texto vindo dos dados', async () => {
+  const t = await abre(); t.rxp.dr('P', 'sai', 0); const h = t.modal.h; assert.match(h, /role="tablist"[^>]*onkeydown="rxp\.drk\(event\)"/); assert.match(h, /role="tab" id="rxp-dt-P"[^>]*aria-controls="rxp-drp"[^>]*tabindex="0"/); assert.match(h, /id="rxp-dt-O"[^>]*tabindex="-1"/); assert.match(h, /role="tabpanel" aria-labelledby="rxp-dt-P"/);
+  let ev = { key: 'ArrowRight', preventDefault() { this.p = 1 } }; t.rxp.drk(ev); assert.ok(ev.p); assert.equal(t.rxp._dr().aba, 'O'); ev = { key: 'ArrowLeft', preventDefault() { } }; t.rxp.drk(ev); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'End', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'O'); t.rxp.drk({ key: 'Home', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'x', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P');
+  const src = ler('js/modulos/realizado_projetado.js'); const on = [...src.matchAll(/onclick="rxp\.dr\([^"]*"/g)].map(m => m[0]); assert.ok(on.length >= 1 && on.every(x => /^onclick="rxp\.dr\('\$\{w\}','\$\{o\.dk\}',\$\{o\.i\}\)"$/.test(x)), 'o clique só leva w, k e i (valores montados pelo módulo)');
 });
