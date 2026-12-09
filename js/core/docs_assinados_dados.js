@@ -27,12 +27,19 @@ const DOCA = {
   fmtComp(ym, curto) { if (!this.compOk(ym)) return ''; const y = ym.slice(0, 4), m = +ym.slice(5, 7); return curto ? ym.slice(5, 7) + '/' + y : this.MES[m - 1][0].toUpperCase() + this.MES[m - 1].slice(1) + '/' + y },
   /* data do banco ('2026-10-01' ou '2026-10-01T…') → 'AAAA-MM' ('' se vazia ou fora do intervalo) */
   deData(v) { const t = String(v == null ? '' : v).slice(0, 7); return this.compOk(t) ? t : '' },
-  /* meses para escolher ao anexar/corrigir: do mês de hoje + 2 até 36 meses atrás, mais os que já existem nos documentos/NDs (extras) · do mais recente para o mais antigo */
-  mesesOpcoes(extras, hoje) {
-    const h = hoje instanceof Date ? hoje : new Date(), set = new Set(), y0 = h.getFullYear(), m0 = h.getMonth();
-    for (let i = -2; i <= 36; i++) { const d = new Date(y0, m0 - i, 1); set.add(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')) }
-    (extras || []).forEach(x => { if (this.compOk(x)) set.add(x) });
-    return [...set].filter(x => this.compOk(x)).sort().reverse()
+  /* Período de vida da empresa (Consórcio): julho/2026 a agosto/2028. É o ÚNICO lugar a mudar se o contrato for prorrogado. */
+  PERIODO: { de: '2026-07', ate: '2028-08' },
+  msgPeriodo() { return 'A competência deve ficar entre ' + this.fmtComp(this.PERIODO.de, true) + ' e ' + this.fmtComp(this.PERIODO.ate, true) + ' (período do Consórcio).' },
+  noPeriodo(ym) { return this.compOk(ym) && ym >= this.PERIODO.de && ym <= this.PERIODO.ate },
+  /* leva um mês qualquer (ou vazio) para dentro do período: antes do início → julho/2026; depois do fim → agosto/2028 */
+  noIntervalo(ym) { return !this.compOk(ym) ? this.PERIODO.de : ym < this.PERIODO.de ? this.PERIODO.de : ym > this.PERIODO.ate ? this.PERIODO.ate : ym },
+  /* mês de hoje, já dentro do período (sugestão inicial dos campos Competência) */
+  hojeComp(hoje) { const h = hoje instanceof Date ? hoje : new Date(); return this.noIntervalo(h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0')) },
+  /* meses para ESCOLHER ao anexar/corrigir: só os do período da empresa (07/2026 → 08/2028), do mais antigo ao mais recente — nenhuma data fora dele */
+  mesesOpcoes() {
+    const r = [], [y1, m1] = this.PERIODO.de.split('-').map(Number), [y2, m2] = this.PERIODO.ate.split('-').map(Number);
+    for (let i = y1 * 12 + m1 - 1, f = y2 * 12 + m2 - 1; i <= f; i++) r.push(Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'));
+    return r
   },
   /* competências que têm documento na categoria (do mais antigo ao mais novo) e quantos em cada uma */
   competencias(L, cat) {
@@ -71,7 +78,7 @@ const DOCA = {
   validar(file, cat, ref, comp) {
     if (!this.CATS.some(c => c.id == cat)) return 'Escolha a categoria: REIDI, Fundo de Reserva, Programação Financeira Quadrimestral ou Controle N.D. e Aportes.';
     if (this.ref(ref).length > this.REFMAX) return 'A referência deve ter no máximo ' + this.REFMAX + ' caracteres.';
-    if (this.COMP && this.usaComp(cat) && comp !== undefined && !this.compOk(comp)) return 'Escolha a competência do documento (mês e ano).';   /* comp indefinido = quem chama não conhece o campo: segue sem competência */
+    if (this.COMP && this.usaComp(cat) && comp !== undefined) { if (!this.compOk(comp)) return 'Escolha a competência do documento (mês e ano).'; if (!this.noPeriodo(comp)) return this.msgPeriodo() }   /* comp indefinido = quem chama não conhece o campo: segue sem competência */
     return RDOC.validar(file)
   },
   /* linha do banco → formato usado pela tela (key é única entre as duas tabelas) */
@@ -123,7 +130,7 @@ const DOCA = {
   async definirCompetencia(key, comp) {
     const a = this.L.find(x => x.key == key); if (!a) throw new Error('Documento não encontrado. Atualize a lista.');
     if (a.legado || !this.usaComp(a.cat)) throw new Error('Este documento não usa competência.');
-    if (!this.compOk(comp)) throw new Error('Escolha a competência do documento (mês e ano).');
+    if (!this.compOk(comp)) throw new Error('Escolha a competência do documento (mês e ano).'); if (!this.noPeriodo(comp)) throw new Error(this.msgPeriodo());
     const c = this.cli(); if (!c) throw new Error('Supabase não configurado');
     const r = await RDOC.via(() => c.rpc('docs_assinados_definir_competencia', { p_id: a.id, p_competencia: comp + '-01' }));
     if (r.error) throw new Error(this.msg(r.error));

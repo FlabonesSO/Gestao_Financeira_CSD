@@ -288,8 +288,8 @@
   let APV = null;   /* { sel: ids marcados · modo: 'lista' | 'novo' · docNovo: id do documento acabado de anexar · comp: competência escolhida p/ o documento novo ('AAAA-MM') · compTocada: o usuário mexeu nela } */
   /* V71 · competência sugerida para o documento novo: a mais recente entre as NDs marcadas (sem marcadas: entre as que aguardam; sem NDs: o mês de hoje) */
   const apvCompPadrao = () => {
-    const nds = NDD.aguardando(), mar = nds.filter(n => APV.sel.has(n.id)), ms = (mar.length ? mar : nds).map(n => String(n.comp).slice(0, 7)).filter(x => DOCA.compOk(x)).sort(), h = new Date();
-    return ms.length ? ms[ms.length - 1] : h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0')
+    const nds = NDD.aguardando(), mar = nds.filter(n => APV.sel.has(n.id)), ms = (mar.length ? mar : nds).map(n => String(n.comp).slice(0, 7)).filter(x => DOCA.noPeriodo(x)).sort();
+    return ms.length ? ms[ms.length - 1] : DOCA.hojeComp()
   };
   async function apvAbrir(id) {
     if (!adm()) return;
@@ -305,8 +305,8 @@
   function apvDesenha() {
     const fila = aguardandoAbertas(), aw = NDD.aguardando().filter(n => APV.sel.has(n.id) || fila.some(x => x.id == n.id)), ds = docsNd(), modo = APV.modo || (ds.length ? 'lista' : 'novo');   /* a ND aberta pela janela dela entra mesmo já quitada */
     const op = ds.map(d => { const u = usoDoc(d.id); return `<option value="${d.id}" ${d.id == APV.docNovo ? 'selected' : ''}>${esc(d.nome)}${d.ref ? ' · Ref.: ' + esc(d.ref) : ''}${DOCA.COMP && d.comp ? ' · Competência ' + esc(DOCA.fmtComp(d.comp)) : ''} · anexado em ${dmy(String(d.em).slice(0, 10))}${u.length ? ' · já aprova: ' + esc(u.join(', ')) : ''}</option>` }).join('');
-    const cs = APV.comp && DOCA.compOk(APV.comp) ? APV.comp : apvCompPadrao(),
-      compNovo = DOCA.COMP ? `<label class="${lbl}">Competência do documento<select id="ap-comp" class="${inp}" onchange="ndAcao('apv-comp')">${DOCA.mesesOpcoes(aw.map(n => String(n.comp).slice(0, 7)).concat([cs])).map(m => `<option value="${m}" ${m == cs ? 'selected' : ''}>${esc(DOCA.fmtComp(m))}</option>`).join('')}</select></label>` : '';
+    const cs = APV.comp && DOCA.noPeriodo(APV.comp) ? APV.comp : apvCompPadrao(),
+      compNovo = DOCA.COMP ? `<label class="${lbl}">Competência do documento<select id="ap-comp" class="${inp}" onchange="ndAcao('apv-comp')">${DOCA.mesesOpcoes().map(m => `<option value="${m}" ${m == cs ? 'selected' : ''}>${esc(DOCA.fmtComp(m))}</option>`).join('')}</select></label>` : '';
     const linhas = aw.map(n => `<label class="flex items-center gap-2 py-1 text-sm cursor-pointer"><input type="checkbox" onchange="ndAcao('apv-sel')" data-apv-nd value="${n.id}" ${APV.sel.has(n.id) ? 'checked' : ''}><span class="font-semibold">${esc(n.num)}</span><span class="text-slate-500 dark:text-slate-400">${esc(cod(n.cid))} · ${mlong(n.comp)}</span><span class="ml-auto tabular-nums">${rs(n.v)}</span></label>`).join('');
     modal(`<h2 class="text-lg font-bold mb-1">Aprovar NDs · aprovação da diretoria</h2>
       <p class="text-sm text-slate-600 dark:text-slate-300 mb-3">A aprovação só vale com o <b>documento assinado</b>. Escolha o documento e marque as NDs que ele aprova: o sistema guarda o vínculo, e o documento não poderá ser excluído enquanto houver ND aprovada com ele.</p>

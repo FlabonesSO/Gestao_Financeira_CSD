@@ -6,7 +6,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const ler = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const limpa = x => JSON.parse(JSON.stringify(x));
 const tick = () => new Promise(r => setImmediate(r));
-const hojeComp = () => { const h = new Date(); return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') };
+const hojeComp = () => { const h = new Date(), m = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'); return m < '2026-07' ? '2026-07' : m > '2028-08' ? '2028-08' : m };   /* a sugestão inicial é o mês de hoje, mas sempre dentro do período da empresa */
 
 const LINHAS = () => [
   { id: 'd1', categoria: 'controle_aportes', nome: 'nd-setembro-A.pdf', referencia: 'NDs de setembro', tipo: 'application/pdf', bytes: 2048, path: 'p1', criado_por_nome: 'Ana Admin', criado_em: '2026-10-02T10:00:00Z', competencia: '2026-09-01' },
@@ -65,11 +65,14 @@ test('CL · competência: formato AAAA-MM, nome do mês, datas do banco e interv
   assert.deepEqual(limpa(DOCA.COMP_CATS), ['controle_aportes'], 'só o Controle N.D. e Aportes usa competência'); assert.equal(DOCA.usaComp('controle_aportes'), true); ['reidi', 'fundo_reserva', 'fluxo_caixa', ''].forEach(c => assert.equal(DOCA.usaComp(c), false, c));
 });
 
-test('CL · meses para escolher: de hoje+2 até 36 meses atrás, do mais recente ao mais antigo, e inclui os que já existem', () => {
-  const { DOCA } = mundo(), h = new Date(2026, 11, 8);   /* 08/12/2026 */
-  const m = DOCA.mesesOpcoes([], h); assert.equal(m[0], '2027-02', 'hoje + 2 meses'); assert.ok(m.includes('2026-12') && m.includes('2026-09')); assert.equal(m.at(-1), '2023-12', '36 meses atrás'); assert.equal(m.length, 39);
-  assert.deepEqual(limpa(m), limpa([...m].sort().reverse()), 'do mais recente ao mais antigo'); assert.equal(new Set(m).size, m.length, 'sem repetir');
-  const e = DOCA.mesesOpcoes(['2031-05', '2020-01', 'x', '', null, '2026-10'], h); assert.ok(e.includes('2031-05') && e.includes('2020-01'), 'meses fora da faixa que já existem entram'); assert.ok(!e.includes('x') && e.filter(x => x == '2026-10').length == 1);
+test('CL · meses para escolher: SÓ o período da empresa (07/2026 a 08/2028), do mais antigo ao mais recente — nenhuma data antiga ou futura', () => {
+  const { DOCA } = mundo(), m = DOCA.mesesOpcoes();
+  assert.equal(m.length, 26, '07/2026 → 08/2028 = 26 meses'); assert.equal(m[0], '2026-07'); assert.equal(m.at(-1), '2028-08'); assert.deepEqual(limpa(m), limpa([...m].sort()), 'em ordem cronológica'); assert.equal(new Set(m).size, 26, 'sem repetir');
+  ['2026-06', '2023-12', '2025-01', '2028-09', '2029-01'].forEach(x => assert.ok(!m.includes(x), x + ' não é oferecido')); assert.ok(m.includes('2026-12') && m.includes('2027-01') && m.includes('2027-12') && m.includes('2028-01'), 'vira o ano sem pular mês');
+  assert.deepEqual(limpa(DOCA.PERIODO), { de: '2026-07', ate: '2028-08' });
+  ['2026-07', '2026-12', '2028-08'].forEach(x => assert.equal(DOCA.noPeriodo(x), true, x)); ['2026-06', '2028-09', '2000-01', '2099-12', '', null, 'x'].forEach(x => assert.equal(DOCA.noPeriodo(x), false, String(x)));
+  assert.equal(DOCA.noIntervalo('2026-03'), '2026-07'); assert.equal(DOCA.noIntervalo('2030-01'), '2028-08'); assert.equal(DOCA.noIntervalo('2027-05'), '2027-05'); assert.equal(DOCA.noIntervalo(''), '2026-07');
+  assert.equal(DOCA.hojeComp(new Date(2020, 0, 10)), '2026-07', 'antes da empresa: começa em julho/2026'); assert.equal(DOCA.hojeComp(new Date(2026, 11, 8)), '2026-12'); assert.equal(DOCA.hojeComp(new Date(2031, 5, 1)), '2028-08', 'depois do fim: termina em agosto/2028');
 });
 
 test('CL · filtro por período: De/Até incluídos, só um dos lados, trocados, "sem competência" e sem filtro (tudo)', () => {
@@ -105,6 +108,26 @@ test('CL · DOCA.anexar: manda a competência (dia 1) só para a categoria que u
   await assert.rejects(() => A.DOCA.anexar(f, 'controle_aportes', '', '2026-13'), /Escolha a competência/);
   const B = mundo({ comp: false }); await B.DOCA.carregar(); await B.DOCA.anexar(f, 'controle_aportes', 'x', '2026-12'); assert.ok(!('competencia' in B.chamadas.filter(c => c[0] == 'insert').at(-1)[1]), 'sem o SQL: o registro vai como sempre, sem a coluna');
   assert.equal(B.DOCA.validar(f, 'controle_aportes', '', ''), '', 'sem o SQL: não cobra competência');
+});
+
+test('CL · período da empresa: anexar e corrigir fora de 07/2026–08/2028 é recusado com mensagem clara (antes de ir ao banco)', async () => {
+  const A = mundo({ comp: true }); await A.DOCA.carregar(); const f = { name: 'nd.pdf', size: 100, type: 'application/pdf' }, n0 = A.chamadas.length;
+  for (const x of ['2026-06', '2023-12', '2028-09', '2099-12']) {
+    assert.match(A.DOCA.validar(f, 'controle_aportes', '', x), /A competência deve ficar entre 07\/2026 e 08\/2028 \(período do Consórcio\)\./, x);
+    await assert.rejects(() => A.DOCA.anexar(f, 'controle_aportes', '', x), /entre 07\/2026 e 08\/2028/, x); await assert.rejects(() => A.DOCA.definirCompetencia('n:d4', x), /entre 07\/2026 e 08\/2028/, x);
+  }
+  assert.equal(A.chamadas.length, n0, 'nada foi enviado ao banco'); assert.equal(A.DOCA.validar(f, 'controle_aportes', '', '2026-07'), ''); assert.equal(A.DOCA.validar(f, 'controle_aportes', '', '2028-08'), '', 'os dois extremos valem');
+});
+
+test('CL · as listas Competência (anexar e corrigir) mostram só 07/2026–08/2028, mesmo havendo documento antigo; o documento antigo continua visível e corrigível', async () => {
+  const velho = { id: 'dx', categoria: 'controle_aportes', nome: 'nd-teste-antigo.pdf', referencia: null, tipo: 'application/pdf', bytes: 2048, path: 'px', criado_por_nome: 'Ana Admin', criado_em: '2026-12-05T10:00:00Z', competencia: '2023-05-01' };
+  const W = mundo({ docs: LINHAS().concat([velho]) }); await W.abre();
+  const ops = id => [...W.html[id === 'dbt-comp' ? 'dbt-compbox' : 'dbt-lista'].match(new RegExp('<select id="' + id + '"[\\s\\S]*?</select>'))[0].matchAll(/<option value="([^"]*)"/g)].map(m => m[1]);
+  let o = ops('dbt-comp'); assert.equal(o.length, 26); assert.equal(o[0], '2026-07'); assert.equal(o.at(-1), '2028-08'); assert.ok(!o.includes('2023-05') && !o.includes('2026-06'), 'sem data antiga no campo de anexar'); assert.equal(W.els['dbt-comp'].value, hojeComp());
+  assert.match(W.lista, /data-nome>nd-teste-antigo\.pdf<\/span><span[^>]*data-comp[^>]*>Maio\/2023</, 'o documento antigo continua listado, com a competência que tem'); assert.equal(W.nomes().length, 7);
+  await W.clica('comp-edita', 'n:dx'); o = ops('dbt-comp-ed'); assert.equal(o.length, 26); assert.ok(!o.includes('2023-05'), 'o editor também só oferece o período'); assert.match(W.lista, /<select id="dbt-comp-ed"[\s\S]*?<option value="[^"]+" selected>/, 'e já vem com um mês válido marcado');
+  assert.match(W.lista, new RegExp('<option value="' + hojeComp() + '" selected>'), 'marcado o mês de hoje');
+  W.els['dbt-comp-ed'].value = '2026-09'; await W.clica('comp-salva', 'n:dx'); assert.deepEqual(limpa(W.chamadas.filter(c => c[0] == 'rpc')), [['rpc', 'docs_assinados_definir_competencia', { p_id: 'dx', p_competencia: '2026-09-01' }]], 'dá para corrigir o antigo para um mês do período');
 });
 
 test('CL · DOCA.definirCompetencia: chama a função do banco com o dia 1, atualiza o documento e traduz os erros', async () => {
@@ -220,6 +243,6 @@ test('CL · o SQL novo existe, não traz dado real nem chave secreta; o carimbo 
   assert.match(sql, /add column if not exists competencia date/); assert.match(sql, /create or replace function public\.docs_assinados_definir_competencia/); assert.match(sql, /if not public\.is_admin\(\)/);
   assert.match(sql, /revoke execute on function public\.docs_assinados_definir_competencia\(uuid, date\) from public, anon/); assert.match(sql, /grant\s+execute on function public\.docs_assinados_definir_competencia\(uuid, date\) to authenticated/);
   assert.doesNotMatch(sql, /for update to|create policy/i, 'não cria regra de UPDATE: só a função altera'); assert.doesNotMatch(sql, /eyJ[A-Za-z0-9_-]{20,}|sb_secret|service_role.*=|password\s*=/i);
-  const idx = ler('index.html'); assert.match(idx, /<meta name="csd-build" content="v71">/);
-  ['docs_assinados_dados.js', 'docs_assinados.js', 'docs_botao.js', 'nd_aportes.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261208-cr'), f));
+  const idx = ler('index.html'); assert.match(idx, /<meta name="csd-build" content="v72">/);
+  ['docs_assinados_dados.js', 'docs_assinados.js', 'docs_botao.js', 'nd_aportes.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261209-cs'), f));
 });

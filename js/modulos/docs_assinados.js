@@ -207,9 +207,9 @@
     const box = $id('docs-comp-box'); if (!box) return;
     const cat = $id('docs-cat') ? $id('docs-cat').value : '', v = $id('docs-comp') ? $id('docs-comp').value : '';
     if (!(DOCA.COMP && DOCA.usaComp(cat))) { box.innerHTML = ''; return }
-    const h = new Date(), hoje = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), sel = DOCA.compOk(v) ? v : DOCA.compOk(ULT) ? ULT : hoje;
+    const sel = DOCA.noPeriodo(v) ? v : DOCA.noPeriodo(ULT) ? ULT : DOCA.hojeComp();
     box.innerHTML = `<label class="block text-sm font-medium mb-1" for="docs-comp">Competência <span class="font-normal text-slate-500">(mês a que o documento se refere)</span></label>
-      <select id="docs-comp" class="inp w-full">${DOCA.mesesOpcoes(DOCA.L.map(d => d.comp).concat([sel])).map(m => `<option value="${m}" ${m == sel ? 'selected' : ''}>${esc(DOCA.fmtComp(m))}</option>`).join('')}</select>`
+      <select id="docs-comp" class="inp w-full">${DOCA.mesesOpcoes().map(m => `<option value="${m}" ${m == sel ? 'selected' : ''}>${esc(DOCA.fmtComp(m))}</option>`).join('')}</select>`
   }
 
   function dClique(e) {

@@ -43,8 +43,8 @@
     filtrado = () => comp() && !!(FDE || FATE || FSEM),
     visiveis = () => comp() ? DOCA.filtra(docs(), { de: FDE, ate: FATE, sem: FSEM }) : docs(),
     descFiltro = () => FSEM ? 'sem competência' : FDE && FATE ? (FDE == FATE ? 'competência ' + fmt(FDE) : 'competência de ' + fmt(FDE) + ' a ' + fmt(FATE)) : FDE ? 'competência a partir de ' + fmt(FDE) : 'competência até ' + fmt(FATE),
-    hojeComp = () => { const h = new Date(); return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') },
-    opMeses = (sel, extras) => DOCA.mesesOpcoes(extras || docs().map(d => d.comp)).map(m => `<option value="${m}" ${m == sel ? 'selected' : ''}>${esc(fmt(m))}</option>`).join('');
+    hojeComp = () => DOCA.hojeComp(),
+    opMeses = sel => DOCA.mesesOpcoes().map(m => `<option value="${m}" ${m == sel ? 'selected' : ''}>${esc(fmt(m))}</option>`).join('');
 
   const shell = () => `<div id="dbt" role="dialog" aria-modal="true" aria-labelledby="dbt-t" tabindex="-1" class="outline-none" data-cat="${esc(CAT)}">
     <div class="flex items-start gap-3 mb-1"><h2 id="dbt-t" class="text-lg font-bold mr-auto">Documentos assinados <span class="font-normal text-slate-500" data-cat-nome>· ${esc(nomeCat())}</span></h2>
@@ -87,9 +87,9 @@
   /* V71 · campo Competência do anexo (só administrador; o valor escolhido sobrevive aos redesenhos) */
   function compBox(v) {
     if (CARGA != 'ok' || !admin() || !comp()) return '';
-    const L = docs().map(d => d.comp), sel = DOCA.compOk(v) ? v : (DOCA.compOk(ULT) ? ULT : DOCA.compOk(FATE) ? FATE : DOCA.compOk(FDE) ? FDE : hojeComp());
+    const sel = DOCA.noPeriodo(v) ? v : (DOCA.noPeriodo(ULT) ? ULT : DOCA.noPeriodo(FATE) ? FATE : DOCA.noPeriodo(FDE) ? FDE : hojeComp());
     return `<label class="block text-sm font-medium mb-1" for="dbt-comp">Competência <span class="font-normal text-slate-500">(mês a que o documento se refere · vale para os arquivos que você anexar agora)</span></label>
-      <select id="dbt-comp" class="inp w-full sm:w-64" ${BUSY ? 'disabled' : ''}>${opMeses(sel, L.concat([sel]))}</select>`
+      <select id="dbt-comp" class="inp w-full sm:w-64" ${BUSY ? 'disabled' : ''}>${opMeses(sel)}</select>`
   }
 
   function linha(d) {
@@ -101,7 +101,7 @@
         <div class="min-w-0 mr-auto flex-1 basis-40"><div class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium truncate max-w-full" title="${esc(d.nome)}" data-nome>${esc(d.nome)}</span>${chip}</div><div class="text-xs text-slate-500" data-meta>${esc(detalhe(d))}</div></div>
         ${conf ? '' : `<button type="button" class="btn" data-a="ver" data-k="${k}" ${BUSY ? 'disabled' : ''}>👁 Abrir</button>${admin() && comp() && !d.legado ? `<button type="button" class="btn2" data-a="comp-edita" data-k="${k}" ${BUSY ? 'disabled' : ''}>✎ Competência</button>` : ''}${admin() ? `<button type="button" class="btn2 text-rose-600 dark:text-rose-400" data-a="pedir" data-k="${k}" ${BUSY ? 'disabled' : ''}>🗑 Excluir</button>` : ''}`}
       </div>
-      ${edit ? `<div class="mt-2 flex flex-wrap items-end gap-2 text-sm" data-comp-edicao><label class="text-xs font-semibold uppercase tracking-wide text-slate-500 mr-auto">Competência deste documento<select id="dbt-comp-ed" class="inp block mt-1 normal-case font-normal text-sm w-64">${opMeses(d.comp || ULT || hojeComp(), docs().map(x => x.comp).concat([d.comp || ULT || hojeComp()]))}</select></label><button type="button" class="btn2" data-a="comp-cancela" ${BUSY ? 'disabled' : ''}>Cancelar</button><button type="button" class="btn" data-a="comp-salva" data-k="${k}" ${BUSY ? 'disabled' : ''}>Salvar competência</button></div>` : ''}
+      ${edit ? `<div class="mt-2 flex flex-wrap items-end gap-2 text-sm" data-comp-edicao><label class="text-xs font-semibold uppercase tracking-wide text-slate-500 mr-auto">Competência deste documento<select id="dbt-comp-ed" class="inp block mt-1 normal-case font-normal text-sm w-64">${opMeses(DOCA.noPeriodo(d.comp) ? d.comp : DOCA.noPeriodo(ULT) ? ULT : hojeComp())}</select></label><button type="button" class="btn2" data-a="comp-cancela" ${BUSY ? 'disabled' : ''}>Cancelar</button><button type="button" class="btn" data-a="comp-salva" data-k="${k}" ${BUSY ? 'disabled' : ''}>Salvar competência</button></div>` : ''}
       ${conf ? `<div class="mt-2 flex flex-wrap items-center gap-2 text-sm" data-conf><span class="mr-auto min-w-0 break-words">Excluir <b>${esc(d.nome)}</b>? Não dá para desfazer.</span><button type="button" class="btn2" data-a="cancela" ${BUSY ? 'disabled' : ''}>Cancelar</button><button type="button" class="btn !bg-rose-600 hover:!bg-rose-500" data-a="exclui" data-k="${k}" ${BUSY ? 'disabled' : ''}>Sim, excluir</button></div>` : ''}
     </li>`
   }

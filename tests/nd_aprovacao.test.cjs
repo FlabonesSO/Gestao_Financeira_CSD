@@ -129,7 +129,7 @@ function ui(papel, perms, opcoes) {
     getElementById: mkEl, addEventListener() { }, activeElement: null, createElement: () => ({}), head: { appendChild() { } } };
   const DOCA = { L: opcoes.docs || [], ok: true, REFMAX: 120, carregou: 0, async carregar() { this.carregou++; if (opcoes.docErro) throw new Error(opcoes.docErro) }, async anexar(f, cat, ref, comp) { anexos.push({ f, cat, ref, comp }); if (opcoes.anexarErro) throw new Error(opcoes.anexarErro); const d = { key: 'n:dNovo', id: 'dNovo', cat, ref, nome: f.name, tipo: 'application/pdf', por: 'Ana Admin', em: '2026-12-06T12:00:00Z', comp: comp || '', legado: false }; this.L = [d, ...this.L]; return d }, blob() { }, baixar() { },
     COMP: !!opcoes.comp };   /* V71: com opcoes.comp o DOCA do teste tem a competência (as funções puras vêm do DOCA de verdade) */
-  { const R = {}; vm.createContext(R); vm.runInContext(ler('js/core/docs_assinados_dados.js') + '\n;this.D=DOCA', Object.assign(R, { RDOC: {}, BASE: {} })); ['usaComp', 'compOk', 'fmtComp', 'deData', 'mesesOpcoes', 'competencias', 'filtra'].forEach(k => { DOCA[k] = R.D[k] }); DOCA.MES = R.D.MES; DOCA.COMP_CATS = R.D.COMP_CATS }
+  { const R = {}; vm.createContext(R); vm.runInContext(ler('js/core/docs_assinados_dados.js') + '\n;this.D=DOCA', Object.assign(R, { RDOC: {}, BASE: {} })); ['usaComp', 'compOk', 'fmtComp', 'deData', 'mesesOpcoes', 'competencias', 'filtra', 'noPeriodo', 'noIntervalo', 'hojeComp', 'msgPeriodo'].forEach(k => { DOCA[k] = R.D[k] }); DOCA.MES = R.D.MES; DOCA.COMP_CATS = R.D.COMP_CATS; DOCA.PERIODO = R.D.PERIODO }
   const ctx = { window: {}, document: doc, PERM: P, ROLE: papel, NFV: { abrirArquivo: c => abertos.push(c) }, DOCA, console, setTimeout() { }, localStorage: { getItem: () => null, setItem() { } },
     mo: h => { S.modal = h; S.caixas = [...h.matchAll(/<input type="checkbox"(?: onchange="[^"]*")? data-apv-nd value="([^"]+)"\s*(checked)?\s*>/g)].map(m => ({ value: m[1], checked: !!m[2] })); const r = h.match(/<input type="radio" name="ap-modo" value="(\w+)" checked/); S.modo = r ? r[1] : null }, closeMd: () => { S.modal = '' }, $: () => ({ style: {} }),
     dlg: (t, x, fn) => dlgs.push({ t, x, fn }), aviso: (t, er) => avisos.push({ t, er: !!er }) };
@@ -287,7 +287,7 @@ test('CK · o status novo tem tom e ícone próprios no código da tela, e o Exc
 test('CK · versão: scripts com o carimbo (nd_calculo/nd_dados da V70; nd_aportes foi atualizado de novo na V71); o SQL novo existe e não traz dado real nem chave secreta', () => {
   const idx = ler('index.html');
   ['nd_calculo.js', 'nd_dados.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261206-cq'), f));
-  assert.match(idx, /nd_aportes\.js\?v=20261208-cr/, 'nd_aportes.js: carimbo da V71 (competência na aprovação)');
+  assert.match(idx, /nd_aportes\.js\?v=20261209-cs/, 'nd_aportes.js: carimbo da V72 (competência só no período da empresa)');
   const sql = ler('supabase/nd-aprovacao.sql'); assert.match(sql, /create or replace function public\.nd_aprovar/); assert.match(sql, /create or replace function public\.nd_desaprovar/); assert.doesNotMatch(sql, /eyJ[A-Za-z0-9_-]{20,}|sb_secret|service_role.*=|password\s*=/i);
 });
 
@@ -296,7 +296,7 @@ const compSel = h => { const m = h.match(/<select id="ap-comp"[\s\S]*?<\/select>
 
 test('CL · janela de aprovação (documento novo): pede a competência do documento e sugere a mais recente entre as NDs marcadas', async () => {
   const A = ui(...ADM, { docs: [], comp: true }); A.nd.pinta(); await A.ac('apv-abrir', 'n1');
-  let c = compSel(A.modal); assert.ok(c, 'campo Competência presente'); assert.equal(c.sel, '2026-09', 'aberta pela ND de setembro: sugere setembro'); assert.ok(c.opcoes.includes('2026-11') && c.opcoes.includes('2026-10'), 'o mês das NDs e os vizinhos estão na lista'); assert.match(A.modal, /Competência do documento/);
+  let c = compSel(A.modal); assert.ok(c, 'campo Competência presente'); assert.equal(c.sel, '2026-09', 'aberta pela ND de setembro: sugere setembro'); assert.ok(c.opcoes.includes('2026-11') && c.opcoes.includes('2026-10'), 'o mês das NDs e os vizinhos estão na lista'); assert.equal(c.opcoes.length, 26, 'a lista é o período da empresa: 07/2026 a 08/2028'); assert.equal(c.opcoes[0], '2026-07'); assert.equal(c.opcoes.at(-1), '2028-08'); assert.ok(!c.opcoes.includes('2026-06') && !c.opcoes.includes('2023-12'), 'nenhuma data antiga'); assert.match(A.modal, /Competência do documento/);
   const B = ui(...ADM, { docs: [], comp: true }); B.nd.pinta(); await B.ac('apv-abrir', ''); c = compSel(B.modal); assert.equal(c.sel, '2026-11', 'sem ND marcada: a mais recente entre as que aguardam (a de outubro já está aprovada)');
   const C = ui(...ADM, { docs: [], comp: false }); C.nd.pinta(); await C.ac('apv-abrir', 'n1'); assert.equal(compSel(C.modal), null, 'sem o SQL docs-competencia.sql o campo não existe'); assert.doesNotMatch(C.modal, /ap-comp/);
 });
@@ -326,4 +326,10 @@ test('CL · janela de aprovação (documento da lista): cada opção mostra a co
   const A = ui(...ADM, { docs, comp: true }); A.nd.pinta(); await A.ac('apv-abrir', 'n1');
   assert.match(A.modal, /nd-assinada-A\.pdf · Ref\.: Termo 01 · Competência Setembro\/2026 · anexado em/); assert.doesNotMatch(A.modal, /nd-assinada-B\.pdf[^<]*Competência/, 'sem competência: não mostra nada');
   const B = ui(...ADM, { docs, comp: false }); B.nd.pinta(); await B.ac('apv-abrir', 'n1'); assert.doesNotMatch(B.modal, /Competência Setembro/);
+});
+
+test('CL · janela de aprovação: NDs de competência fora do período da empresa não levam a sugestão para fora da lista (cai no mês de hoje, dentro de 07/2026–08/2028)', async () => {
+  const T = ui(...ADM, { docs: [], comp: true }); T.NDD.NOTAS.forEach(n => { n.comp = '2026-05-01' }); T.nd.pinta(); await T.ac('apv-abrir', '');
+  const h = new Date(), m = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), esperado = m < '2026-07' ? '2026-07' : m > '2028-08' ? '2028-08' : m, c = compSel(T.modal);
+  assert.ok(c, 'o campo existe'); assert.equal(c.sel, esperado, 'sugere o mês de hoje (dentro do período) e não um mês antigo'); assert.ok(c.opcoes.includes(c.sel) && c.opcoes.length === 26 && !c.opcoes.includes('2026-05'));
 });
