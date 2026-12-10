@@ -243,6 +243,6 @@ test('CL · o SQL novo existe, não traz dado real nem chave secreta; o carimbo 
   assert.match(sql, /add column if not exists competencia date/); assert.match(sql, /create or replace function public\.docs_assinados_definir_competencia/); assert.match(sql, /if not public\.is_admin\(\)/);
   assert.match(sql, /revoke execute on function public\.docs_assinados_definir_competencia\(uuid, date\) from public, anon/); assert.match(sql, /grant\s+execute on function public\.docs_assinados_definir_competencia\(uuid, date\) to authenticated/);
   assert.doesNotMatch(sql, /for update to|create policy/i, 'não cria regra de UPDATE: só a função altera'); assert.doesNotMatch(sql, /eyJ[A-Za-z0-9_-]{20,}|sb_secret|service_role.*=|password\s*=/i);
-  const idx = ler('index.html'); assert.match(idx, /<meta name="csd-build" content="v80">/);
+  const idx = ler('index.html'); assert.match(idx, /<meta name="csd-build" content="v81">/);
   ['docs_assinados_dados.js', 'docs_assinados.js', 'docs_botao.js', 'nd_aportes.js'].forEach(f => assert.match(idx, new RegExp(f.replace('.', '\\.') + '\\?v=20261209-cs'), f));
 });

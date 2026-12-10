@@ -50,7 +50,19 @@
   const contasTxt = () => REAL.contas.map(x => x.n + ' ' + x.c).join(' e '), realTxt = () => 'entradas de ' + REAL.cliente + ' · saídas da aba Saída · Fornecedores (contas ' + contasTxt() + ')';
   /* =============================================================================================================================================================== */
 
-  const LS = 'csd_rxp_v1';
+  /* ===== PERÍODO DO RELATÓRIO (pedido CV · V81) ===================================================================================================================
+     O período é PRÓPRIO deste relatório (não segue mais o período publicado na Programação Financeira). Sem nada definido pelo administrador, abre em PADRAO_INI e mostra PADRAO_N meses
+     (ou até o último mês da Programação). O administrador pode definir outro período para todos no botão “📤 Definir período para todos” (fica gravado junto dos saldos, em rxp_saldos.per). */
+  const PADRAO_INI = '2026-10', PADRAO_N = 4;
+  const padraoRxp = (ML, per) => {
+    if (!ML || !ML.length) return { de: '', ate: '' };
+    if (per && ML.includes(per.de) && ML.includes(per.ate) && per.de <= per.ate) return { de: per.de, ate: per.ate };
+    let i = ML.findIndex(m => m >= PADRAO_INI); if (i < 0) i = Math.max(0, ML.length - PADRAO_N);   /* base toda anterior ao início padrão: os últimos meses */
+    return { de: ML[i], ate: ML[Math.min(i + PADRAO_N - 1, ML.length - 1)] };
+  };
+  /* =============================================================================================================================================================== */
+
+  const LS = 'csd_rxp_v1', LSV = 2;   /* LSV 2: a escolha guardada no navegador antes do período próprio (que vinha da Programação) é descartada */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     pad = n => String(n).padStart(2, '0'), r2 = v => { const a = Math.abs(+v || 0), x = Math.round(+(a * 100).toPrecision(15)) / 100; return x === 0 ? 0 : v < 0 ? -x : x },
     eom = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate(), fimMes = m => m + '-' + pad(eom(m)),
@@ -163,9 +175,9 @@
   /* ---------- estado ---------- */
   let S = { de: '', ate: '', pub: '' }, P = null, D = null, M = null, ERR = '', SEM = null, LOAD = false, OPEN = true, CH = {}, STAMP = '', PUBLICADO = false;
   /* saldo bancário digitado: SD = o que está gravado ({ s: { 'AAAA-MM': { conta: valor } }, em, ok }); DRAFT = o que o administrador digitou e ainda não salvou (id do campo → texto); SDMSG = recado do quadro; SDOPEN = quadro aberto (null = decide sozinho) */
-  let SD = { s: {}, em: '', ok: true, erro: '' }, DRAFT = {}, SDMSG = null, SDOPEN = null, SALVANDO = false;
-  try { Object.assign(S, JSON.parse(localStorage.getItem(LS)) || {}) } catch (e) { }
-  const salva = () => { try { localStorage.setItem(LS, JSON.stringify({ de: S.de, ate: S.ate, pub: S.pub })) } catch (e) { } };
+  let SD = { s: {}, per: null, em: '', ok: true, erro: '' }, DRAFT = {}, SDMSG = null, SDOPEN = null, SALVANDO = false, PERMSG = null;
+  try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.v === LSV) Object.assign(S, { de: o.de || '', ate: o.ate || '', pub: o.pub || '' }) } catch (e) { }
+  const salva = () => { try { localStorage.setItem(LS, JSON.stringify({ v: LSV, de: S.de, ate: S.ate, pub: S.pub })) } catch (e) { } };
   const visivel = () => !VIEW.classList.contains('hidden');
 
   /* ---------- saldo bancário digitado (BASE · rxp_saldos) ---------- */
@@ -176,20 +188,23 @@
     Object.keys(s).forEach(m => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m) || !s[m] || typeof s[m] != 'object') return; const q = {}; cod.forEach(c => { const v = s[m][c]; if (typeof v == 'number' && isFinite(v)) q[c] = r2(v) }); if (Object.keys(q).length) o[m] = q });
     return o;
   }
+  /* período definido pelo administrador (rxp_saldos.per): só AAAA-MM válidos, De não depois de Até */
+  const limpaPer = p => p && typeof p == 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.de) && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.ate) && p.de <= p.ate ? { de: p.de, ate: p.ate, em: typeof p.em == 'string' ? p.em : '' } : null;
   async function lerSaldos() {
     try {
-      if (typeof BASE == 'undefined') return { s: {}, em: '', ok: false, erro: 'o módulo de bases não foi carregado' };
+      if (typeof BASE == 'undefined') return { s: {}, per: null, em: '', ok: false, erro: 'o módulo de bases não foi carregado' };
       const r = await BASE.ler(SDKEY);
-      return { s: limpaSaldos(r && r.dados && r.dados.s), em: (r && r.atualizado_em) || '', ok: true, erro: '' };
-    } catch (e) { return { s: {}, em: '', ok: false, erro: (e && e.message) || String(e) } }
+      return { s: limpaSaldos(r && r.dados && r.dados.s), per: limpaPer(r && r.dados && r.dados.per), em: (r && r.atualizado_em) || '', ok: true, erro: '' };
+    } catch (e) { return { s: {}, per: null, em: '', ok: false, erro: (e && e.message) || String(e) } }
   }
   const monta = (pp, d) => pp.ok && !pp.vazio && d.ok ? calc(pp, d, { hoje: hojeISO(), saldos: SD.s }) : null;
 
   /* ---------- carga ---------- */
-  function ajusta(p) {
+  function ajusta(p, per) {
     if (!p || !p.ML || !p.ML.length) return false;
-    if (p.pub) { const k = kPer(p.pub); if (S.pub !== k) { S.pub = k; S.de = p.pub.de; S.ate = p.pub.ate } } /* período publicado novo: vale uma vez; depois a pessoa muda à vontade */
-    const s = PER.fix(S, p.ML, p.padrao); S.de = s.de; S.ate = s.ate; salva();
+    const pd = padraoRxp(p.ML, per);
+    if (per && PER.igual(per, pd)) { const k = kPer(per); if (S.pub !== k) { S.pub = k; S.de = per.de; S.ate = per.ate } } /* período definido pelo administrador, novo: vale uma vez; depois a pessoa muda à vontade (só na própria tela) */
+    const s = PER.fix(S, p.ML, pd); S.de = s.de; S.ate = s.ate; salva();
     return S.de !== p.de || S.ate !== p.ate;
   }
   async function carrega(quieto) {
@@ -202,8 +217,8 @@
     try {
       const [p, d, sd] = await Promise.all([window.fluxo ? window.fluxo.rxp(S.de, S.ate) : { ok: false, erro: 'O módulo Programação Financeira Quadrimestral não foi carregado.' }, window.dash ? window.dash.rxp({ cliente: REAL.cliente, contas: REAL.contas.map(x => x.c) }) : { ok: false, erro: 'O módulo Dashboard Financeiro não foi carregado.' }, lerSaldos()]);
       let pp = p;
-      if (p.ok && !p.vazio && ajusta(p)) pp = await window.fluxo.rxp(S.de, S.ate, true);
-      const key = [pp.ok, pp.vazio, pp.em, pp.de, pp.ate, d.ok, d.vazio, d.em, d.ate, pp.rascunho, sd.ok, sd.em, JSON.stringify(sd.s)].join('|');
+      if (p.ok && !p.vazio && ajusta(p, sd.per)) pp = await window.fluxo.rxp(S.de, S.ate, true);
+      const key = [pp.ok, pp.vazio, pp.em, pp.de, pp.ate, d.ok, d.vazio, d.em, d.ate, pp.rascunho, sd.ok, sd.em, JSON.stringify(sd.s), JSON.stringify(sd.per)].join('|');
       if (quieto && key === STAMP && M) { LOAD = false; return }
       STAMP = key; P = pp; D = d; ERR = ''; SD = sd;
       M = monta(pp, d);
@@ -285,15 +300,22 @@
   }
 
   function periodo() {
-    const ML = P.ML, pd = P.padrao, difere = !PER.igual(S, pd), on = difere ? ' flt-on' : '',
-      sel = (k, v) => `<label class="flt${on}">${on ? '' : SPC}${k == 'de' ? 'De' : 'Até'} <select id="rxp-${k}" class="inp" onchange="rxp.per('${k}',this.value)">${ML.map(x => `<option value="${x}" ${x == v ? 'selected' : ''}>${PER.lb(x)}</option>`).join('')}</select></label>`;
-    return `<div class="flex flex-wrap items-center gap-2" id="rxp-per" role="group" aria-label="Período (quadrimestre da Programação Financeira)"><span class="text-xs font-bold uppercase tracking-wide text-slate-500">📅 Período</span>${sel('de', S.de)}${sel('ate', S.ate)}${difere ? `<button type="button" id="rxp-padrao" class="btn2" title="Voltar ao período da Programação (${PER.lb(pd.de)} a ${PER.lb(pd.ate)})" onclick="rxp.padrao()">↺ Padrão</button>` : ''}</div>`;
+    const ML = P.ML, pd = padraoRxp(ML, SD.per), difere = !PER.igual(S, pd), on = difere ? ' flt-on' : '', adm = !!PERM.admin, defOk = !!SD.per && PER.igual(SD.per, pd),
+      sel = (k, v) => `<label class="flt${on}">${on ? '' : SPC}${k == 'de' ? 'De' : 'Até'} <select id="rxp-${k}" class="inp" onchange="rxp.per('${k}',this.value)">${ML.map(x => `<option value="${x}" ${x == v ? 'selected' : ''}>${PER.lb(x)}</option>`).join('')}</select></label>`,
+      txp = PER.lb(pd.de) + (pd.de == pd.ate ? '' : ' a ' + PER.lb(pd.ate)), txs = PER.lb(S.de) + (S.de == S.ate ? '' : ' a ' + PER.lb(S.ate));
+    return `<div class="flex flex-wrap items-center gap-2" id="rxp-per" role="group" aria-label="Período do relatório"><span class="text-xs font-bold uppercase tracking-wide text-slate-500">📅 Período</span>${sel('de', S.de)}${sel('ate', S.ate)}`
+      + (difere ? `<button type="button" id="rxp-padrao" class="btn2" title="Voltar ao período padrão (${txp}${defOk ? ', definido pelo administrador' : ''})" onclick="rxp.padrao()">↺ Padrão</button>` : '')
+      + (adm && difere ? `<button type="button" id="rxp-defper" class="btn2" title="Faz de ${txs} o período com que o relatório abre para todos os usuários" onclick="rxp.defPer()">📤 Definir período para todos</button><span id="rxp-perinfo" class="text-xs text-slate-500">só você vê este período</span>` : '')
+      + (adm && SD.per ? `<button type="button" id="rxp-autoper" class="btn2" title="Apaga o período definido e volta ao padrão automático (a partir de ${PER.lb(PADRAO_INI)})" onclick="rxp.autoPer()">✕ Voltar ao automático</button>` : '')
+      + (defOk && !difere ? `<span id="rxp-perinfo" class="text-xs text-slate-500">padrão definido pelo administrador</span>` : '')
+      + (adm && SD.per && !PER.igual(SD.per, pd) ? `<span id="rxp-perinfo" class="text-xs text-amber-700 dark:text-amber-300">⚠ o período definido (${txPer(SD.per)}) tem meses que não existem na Programação: valendo o padrão automático</span>` : '')
+      + `</div>`;
   }
 
   function cabeca() {
     const ok = !!M;
     return `<div class="flex flex-wrap items-center gap-x-4 gap-y-3"><h1 class="text-2xl font-bold">Realizado x Projetado</h1>${P && P.ok && !P.vazio ? periodo() : ''}
-      <div class="ml-auto flex flex-wrap items-center gap-2"><button type="button" class="btn2 disabled:opacity-50" id="rxp-pdf" ${ok ? '' : 'disabled'} onclick="rxp.pdf()">📄 PDF</button><button type="button" class="btn disabled:opacity-50" id="rxp-xl" ${ok ? '' : 'disabled'} onclick="rxp.xl()">📊 Excel</button></div></div><div id="rxp-exp" class="hidden mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert"></div>`;
+      <div class="ml-auto flex flex-wrap items-center gap-2"><button type="button" class="btn2 disabled:opacity-50" id="rxp-pdf" ${ok ? '' : 'disabled'} onclick="rxp.pdf()">📄 PDF</button><button type="button" class="btn disabled:opacity-50" id="rxp-xl" ${ok ? '' : 'disabled'} onclick="rxp.xl()">📊 Excel</button></div></div><div id="rxp-exp" class="hidden mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert"></div>${PERMSG ? `<div id="rxp-permsg" class="mt-2 text-sm ${PERMSG.tom == 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}" role="status">${esc(PERMSG.t)}</div>` : ''}`;
   }
   const fonte = () => `<p class="text-xs text-slate-500 dark:text-slate-400" id="rxp-fonte" title="Saldo realizado = soma do saldo bancário real digitado pelo administrador (${esc(contasTxt())}) no fim do mês; o saldo inicial de um mês é o fechamento do mês anterior. Entradas e saídas vêm do Dashboard e não alteram esse saldo.">Realizado: Dashboard Financeiro (${esc(realTxt())}${D && D.ate ? ' · base até ' + esc(brd(D.ate)) : ''}) · Saldo realizado: saldo bancário digitado (${esc(contasTxt())}) · Projetado: Programação Financeira Quadrimestral${P && P.em ? ' (publicada em ' + esc(P.em.split(' · ')[0]) + ')' : ''} · valores em R$</p>`;
 
@@ -578,13 +600,43 @@
         if (v == null) { if (s[mm]) { delete s[mm][c]; if (!Object.keys(s[mm]).length) delete s[mm] } } else (s[mm] = s[mm] || {})[c] = v;
       }));
       if (!mud) { SDMSG = { tom: 'ok', t: 'Nenhuma alteração para salvar.' }; SD = atual; SALVANDO = false; DRAFT = {}; M = monta(P, D); STAMP = ''; render(); return }
-      const r = await BASE.gravar(SDKEY, { v: 1, s }, SDARQ);
-      SD = { s: limpaSaldos(s), em: (r && r.atualizado_em) || '', ok: true, erro: '' }; DRAFT = {}; STAMP = '';
+      const r = await BASE.gravar(SDKEY, atual.per ? { v: 1, s, per: atual.per } : { v: 1, s }, SDARQ);   /* o período definido pelo administrador fica como está */
+      SD = { s: limpaSaldos(s), per: atual.per, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; DRAFT = {}; STAMP = '';
       SDMSG = { tom: 'ok', t: '✔ Saldos salvos (' + mud + (mud == 1 ? ' valor alterado' : ' valores alterados') + ').' };
       M = monta(P, D); SALVANDO = false; render();
     } catch (e) { SALVANDO = false; SDMSG = { tom: 'erro', t: erroSalvar(e) }; render() }
   }
   function sdDesc() { DRAFT = {}; SDMSG = null; render() }
+
+  /* ---------- período para todos (só o administrador) ---------- */
+  const txPer = p => PER.lb(p.de) + (p.de == p.ate ? '' : ' a ' + PER.lb(p.ate));
+  /* grava o período definido (per) ou o apaga (per = null), relendo antes o que está no banco para não desfazer saldos digitados nos últimos instantes */
+  async function gravaPer(per, okMsg) {
+    if (!PERM.admin || SALVANDO || !P || !P.ML) return;
+    SALVANDO = true; PERMSG = { tom: 'ok', t: 'Salvando o período…' }; render();
+    try {
+      const atual = await lerSaldos(); if (!atual.ok) throw new Error('não consegui ler o que já está gravado (' + atual.erro + '): nada foi gravado');
+      if (per && !(P.ML.includes(per.de) && P.ML.includes(per.ate) && per.de <= per.ate)) throw new Error('esses meses não existem na Programação Financeira: confira o De/Até');
+      const nova = per ? { de: per.de, ate: per.ate, em: new Date().toISOString() } : null;
+      const r = await BASE.gravar(SDKEY, nova ? { v: 1, s: atual.s, per: nova } : { v: 1, s: atual.s }, SDARQ);
+      SD = { s: limpaSaldos(atual.s), per: nova, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; STAMP = '';
+      if (nova) S.pub = kPer(nova); else { const pd = padraoRxp(P.ML, null); S.de = pd.de; S.ate = pd.ate }
+      salva(); PERMSG = { tom: 'ok', t: okMsg }; SALVANDO = false;
+      const pp = await window.fluxo.rxp(S.de, S.ate, true); P = pp; M = monta(pp, D); render();
+    } catch (e) { SALVANDO = false; PERMSG = { tom: 'erro', t: erroSalvar(e).replace(/^Não consegui salvar: /, 'Não consegui salvar o período: ') }; render() }
+  }
+  function defPer() {
+    if (!PERM.admin || !P || !P.ML) return;
+    const per = { de: S.de, ate: S.ate }, n = P.ML.filter(m => m >= per.de && m <= per.ate).length, pd = padraoRxp(P.ML, SD.per);
+    dlg('Definir o período para todos?', `Todos os usuários passarão a abrir o <b>Realizado x Projetado</b> em <b>${esc(txPer(per))}</b> (${n} ${n == 1 ? 'mês' : 'meses'}), no lugar de ${esc(txPer(pd))}. Quem está com o relatório aberto vê a mudança em até 60 segundos; depois cada pessoa pode mudar o De/Até só na própria tela. Não muda a Programação Financeira.`,
+      () => gravaPer(per, '✔ Período ' + txPer(per) + ' definido para todos. Quem está com o relatório aberto vê em até 60 segundos.'));
+  }
+  function autoPer() {
+    if (!PERM.admin || !P || !P.ML || !SD.per) return;
+    const pd = padraoRxp(P.ML, null);
+    dlg('Voltar ao período automático?', `Apaga o período definido (${esc(txPer(SD.per))}). O relatório volta a abrir em <b>${esc(txPer(pd))}</b> (a partir de ${esc(PER.lb(PADRAO_INI))}), para quem ainda não escolheu outro na própria tela.`,
+      () => gravaPer(null, '✔ Período definido apagado: o relatório volta a abrir em ' + txPer(pd) + '.'));
+  }
 
   /* ---------- ações ---------- */
   new MutationObserver(() => { if (M && visivel()) graficos() }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); /* tema claro/escuro: refaz as cores dos gráficos */
@@ -596,8 +648,9 @@
       if (!PERM.tem('rxp.ver')) { if (typeof negado == 'function' && typeof MODS != 'undefined') negado(MODS.find(x => x.id == 'rxp')); return } /* sem permissão: “Acesso negado” (a rota de main.js já faz o mesmo; aqui é a segunda trava) */
       if (M) render(); return carrega();
     },
-    per(k, v) { const s = PER.set(S, k, v); S.de = s.de; S.ate = s.ate; salva(); recalcula() },
-    padrao() { if (!P || !P.padrao) return; S.de = P.padrao.de; S.ate = P.padrao.ate; salva(); recalcula() },
+    per(k, v) { const s = PER.set(S, k, v); S.de = s.de; S.ate = s.ate; PERMSG = null; salva(); recalcula() },
+    padrao() { if (!P || !P.ML || !P.ML.length) return; const pd = padraoRxp(P.ML, SD.per); S.de = pd.de; S.ate = pd.ate; PERMSG = null; salva(); recalcula() },
+    defPer, autoPer,
     tg() { OPEN = !OPEN; const b = document.getElementById('rxp-tg'); if (b) { b.textContent = OPEN ? '▾' : '▸'; b.setAttribute('aria-expanded', OPEN) } VIEW.querySelectorAll('tr[data-sub]').forEach(r => r.classList.toggle('hidden', !OPEN)) },
     sdIn, sdSalva, sdDesc, sdAb(o) { SDOPEN = !!o },
     xl, pdf,
@@ -607,6 +660,6 @@
     drq(v) { if (!DR) return; DR.q = String(v == null ? '' : v); const c = document.getElementById('rxp-drc'); if (c) c.innerHTML = drCorpo() },
     drk(e) { if (!DR) return; const A = DR.d.abas; if (e.key == 'ArrowLeft' || e.key == 'Home') { e.preventDefault(); this.dra(A[0]) } else if (e.key == 'ArrowRight' || e.key == 'End') { e.preventDefault(); this.dra(A[A.length - 1]) } },
     /* ajudantes puros, para os testes */
-    calc, casar, chave, variacao, varHtml, num, MAPA, _lanc: lancamentos, _dr: () => DR, _modelo: () => M, _saldos: () => SD, _carrega: carrega
+    calc, casar, chave, variacao, varHtml, num, MAPA, _padrao: padraoRxp, _lanc: lancamentos, _dr: () => DR, _modelo: () => M, _saldos: () => SD, _carrega: carrega
   };
 })();

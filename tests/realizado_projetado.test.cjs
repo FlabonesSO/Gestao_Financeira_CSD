@@ -44,7 +44,7 @@ test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depoi
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v80">/);
+  assert.match(h, /<meta name="csd-build" content="v81">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -60,7 +60,7 @@ test('CN/CP · segurança: o módulo não tem cliente do banco, chave, senha nem
   assert.ok(!/sb_\b|createClient|service_role|eyJ[A-Za-z0-9_-]{20,}|apikey|password|senha/i.test(s), 'sem cliente nem segredo');
   assert.ok(!/\.from\(|\.rpc\(|\.storage\b|fetch\(/.test(s), 'sem consulta própria ao banco: só BASE.ler/gravar da chave dos saldos');
   assert.ok(!/supabase\.co|supabase-js|\.supabase\b/i.test(s), 'sem endereço nem biblioteca do Supabase'); assert.deepEqual([...s.matchAll(/supabase\/[^\s'"`<)]*/g)].map(m => m[0]).filter((x, k, a) => a.indexOf(x) == k), ['supabase/rxp-saldos.sql'], 'o único caminho citado é o do script a rodar');
-  const bs = [...s.matchAll(/BASE\.(ler|gravar)\(([^,)]*)/g)]; assert.equal(bs.filter(m => m[1] == 'ler').length, 1); assert.equal(bs.filter(m => m[1] == 'gravar').length, 1, 'uma leitura e uma gravação');
+  const bs = [...s.matchAll(/BASE\.(ler|gravar)\(([^,)]*)/g)]; assert.equal(bs.filter(m => m[1] == 'ler').length, 1); assert.equal(bs.filter(m => m[1] == 'gravar').length, 2, 'uma leitura e duas gravações: os saldos digitados e o período definido pelo administrador');
   assert.ok(bs.every(m => m[2].trim() == 'SDKEY'), 'sempre com a chave dos saldos'); assert.match(s, /SDKEY = 'rxp_saldos'/);
   assert.ok(!/localStorage[^;]*(SD\b|DRAFT|saldo|Saldo)/.test(s), 'o saldo digitado não vai para o armazenamento do navegador');
   assert.match(s, /window\.fluxo\.rxp\(/); assert.match(s, /window\.dash\.rxp\(/);
@@ -127,8 +127,11 @@ function loadDash({ dados = DADOS() } = {}) {
     setInterval() { }, setTimeout() { }, N, PERM: { tem: k => k == 'dash.ver', admin: false } };
   vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/modulos/dashboard.js'), ctx); return { dash: ctx.window.dash, view, calls, ctx };
 }
-function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = {}, hoje, admin = false, saldos = SALDOS, lerErro = null, gravarErro = null } = {}) {
-  const els = {}, charts = [], neg = [], modal = { h: '', n: 0 }, store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos ? { v: 1, s: dup(saldos) } : null }, campos = {};
+/* V81: o período é PRÓPRIO do relatório. Nos testes antigos o administrador já "definiu" set–dez no registro dos saldos (rxp_saldos.per), como a Programação publicava; `perDef: null` = nada definido (vale o padrão automático, a partir de out) */
+const PER_DEF = () => ({ de: '2026-09', ate: '2026-12', em: '2026-11-09T10:00:00Z' });
+function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = {}, hoje, admin = false, saldos = SALDOS, perDef, lerErro = null, gravarErro = null } = {}) {
+  if (perDef === undefined) perDef = PER_DEF();
+  const els = {}, charts = [], neg = [], modal = { h: '', n: 0 }, dl = { n: 0, t: '', x: '', fn: null }, store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos || perDef ? { v: 1, s: dup(saldos || {}), ...(perDef ? { per: dup(perDef) } : {}) } : null }, campos = {};
   let html = ''; const view = { dataset: {}, classList: { contains: () => false, add() { }, remove() { } } };
   Object.defineProperty(view, 'innerHTML', { get: () => html, set: v => { html = v; for (const k of Object.keys(campos)) delete campos[k] } });   /* redesenhar a tela cria campos novos, como no navegador */
   const unesc = v => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -141,10 +144,10 @@ function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = 
       gravar: async (k, d, a) => { assert.equal(k, 'rxp_saldos', 'o módulo só grava a chave dos saldos'); if (gravarErro) throw new Error(gravarErro); B.gravadas.push({ k, d: dup(d), a }); B.dados = dup(d); return { atualizado_em: '2026-12-08T11:00:00Z' } } },
     Chart: Object.assign(function (el, cfg) { charts.push({ el, cfg }); this.destroy = () => { }; this.toBase64Image = () => 'data:image/png;base64,AAAA' }, { defaults: { color: '#000', font: { family: 'x' } } }),
     ...(hoje ? { Date: relogio(hoje) } : {}),
-    mo: h => { modal.h = h; modal.n++ }, closeMd() { },   /* a janela de lançamentos (pedido CT): mo() do usuarios.js */
+    mo: h => { modal.h = h; modal.n++ }, closeMd() { }, dlg: (t, x, fn) => { dl.t = t; dl.x = x; dl.fn = fn; dl.n++ },   /* a janela de lançamentos (pedido CT): mo() do usuarios.js */
     negado: m => neg.push(m && m.id), MODS: [{ id: 'dash' }, { id: 'rxp', nome: 'Realizado x Projetado', perm: 'rxp.ver' }] };
   vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
-  return { rxp: ctx.window.rxp, view, charts, neg, modal, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
+  return { rxp: ctx.window.rxp, view, charts, neg, modal, dl, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
 }
 const relogio = d => class extends Date { constructor(...a) { if (a.length) super(...a); else super(d + 'T12:00:00') } static now() { return new Date(d + 'T12:00:00').getTime() } };
 
@@ -306,7 +309,7 @@ test('CN/CP · sem saldo inicial lançado na Programação: só o saldo PROJETAD
 });
 /* ---------- 6) tela ---------- */
 async function abre(opts = {}) {
-  const { fx } = loadFluxo(opts.f), { dash } = loadDash(opts.d), t = loadRxp({ fx, dash, perms: opts.perms, ls: opts.ls, hoje: opts.hoje || HOJE, admin: !!opts.admin, ...('saldos' in opts ? { saldos: opts.saldos } : {}), lerErro: opts.lerErro, gravarErro: opts.gravarErro });
+  const { fx } = loadFluxo(opts.f), { dash } = loadDash(opts.d), t = loadRxp({ fx, dash, perms: opts.perms, ls: opts.ls, hoje: opts.hoje || HOJE, admin: !!opts.admin, ...('saldos' in opts ? { saldos: opts.saldos } : {}), lerErro: opts.lerErro, gravarErro: opts.gravarErro, ...('perDef' in opts ? { perDef: opts.perDef } : {}) });
   await t.rxp.show();
   return { ...t, fx, dash, html: () => t.view.innerHTML };
 }
@@ -441,17 +444,17 @@ test('CN · tela: modo escuro troca as cores dos gráficos (índigo claro sobre 
   const { fx } = loadFluxo(), { dash } = loadDash(), t = loadRxp({ fx, dash, hoje: HOJE }); t.ctx.document.documentElement.classList.contains = c => c == 'dark'; await t.rxp.show();
   assert.equal(t.charts[0].cfg.data.datasets[0].borderColor, '#818cf8'); assert.equal(t.charts[0].cfg.data.datasets[1].borderColor, '#94a3b8');
 });
-test('CN · tela: período = o da Programação (publicado); seletor muda só o recalculo; "↺ Padrão" volta; a escolha é guardada só na tela', async () => {
+test('CN · tela: período = o padrão do relatório (aqui o definido pelo administrador: set–dez); seletor muda só o recalculo; "↺ Padrão" volta; a escolha é guardada só na tela', async () => {
   const t = await abre(), { rxp, store } = t; assert.equal(JSON.parse(store['csd_rxp_v1']).de, '2026-09');
   { rxp.per('de', '2026-10'); await new Promise(r => setTimeout(r, 5)); assert.match(t.html(), /Fluxo de Caixa · out\/2026 a dez\/2026/); assert.match(t.html(), /id="rxp-padrao"/, '↺ Padrão aparece'); assert.match(t.html(), /<label class="flt flt-on">/);
     assert.equal(rxp._modelo().ms.length, 3); rxp.per('ate', '2026-10'); await new Promise(r => setTimeout(r, 5)); assert.deepEqual(arr(rxp._modelo().ms), ['2026-10']); assert.match(t.html(), /Fluxo de Caixa · out\/2026</);
     rxp.padrao(); await new Promise(r => setTimeout(r, 5)); assert.deepEqual(arr(rxp._modelo().ms), MS); assert.ok(!/id="rxp-padrao"/.test(t.html())) }
   assert.equal(JSON.parse(store['csd_rxp_v1']).de, '2026-09'); assert.equal(t.fx.rxp.length >= 2, true);
 });
-test('CN · tela: um período publicado NOVO vale uma vez; depois a pessoa muda à vontade', async () => {
-  const pub = PUB(); pub.par.per = { de: '2026-10', ate: '2026-11', em: 'outra' }; const t = await abre({ f: { pub }, ls: { csd_rxp_v1: JSON.stringify({ de: '2026-09', ate: '2026-12', pub: 'antiga' }) } });
+test('CN · tela: um período DEFINIDO pelo administrador, novo, vale uma vez; depois a pessoa muda à vontade (V81: vem do registro dos saldos, não mais da Programação)', async () => {
+  const perDef = { de: '2026-10', ate: '2026-11', em: 'outra' }, t = await abre({ perDef, ls: { csd_rxp_v1: JSON.stringify({ v: 2, de: '2026-09', ate: '2026-12', pub: 'antiga' }) } });
   assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-10', '2026-11']); assert.equal(JSON.parse(t.store['csd_rxp_v1']).pub, '2026-10|2026-11|outra');
-  const t2 = await abre({ f: { pub }, ls: { csd_rxp_v1: JSON.stringify({ de: '2026-09', ate: '2026-12', pub: '2026-10|2026-11|outra' }) } }); assert.deepEqual(arr(t2.rxp._modelo().ms), MS, 'já adotada: a escolha da pessoa vale');
+  const t2 = await abre({ perDef, ls: { csd_rxp_v1: JSON.stringify({ v: 2, de: '2026-09', ate: '2026-12', pub: '2026-10|2026-11|outra' }) } }); assert.deepEqual(arr(t2.rxp._modelo().ms), MS, 'já adotada: a escolha da pessoa vale');
 });
 
 /* ---------- 7) acesso ---------- */
@@ -729,5 +732,97 @@ test('CU · V80 · Excel: os dois gráficos nativos levam o valor sobre as colun
   assert.match(cod, /const LSX = 1000;/); assert.match(cod, /sr\('Realizado', 3, c\.blue\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Projetado', 4, '7B8794'\), \{ labels: true, lsz: LSX \}\)/, 'saldo: valor nas duas séries');
   assert.match(cod, /sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true, lsz: LSX \}\)/); assert.equal((cod.match(/lsz: LSX/g) || []).length, 4);
   assert.match(cod, /LSZ = 13;/); assert.ok(!/size: 10, weight/.test(cod), 'sem a fonte antiga de 10 px nos rótulos');
-  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=20261209-da"/);
+  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=20261209-d[a-z]"/);
+});
+
+/* ---------- 11) pedido CV · V81: período PRÓPRIO do relatório (padrão a partir de out) e botão do administrador para defini-lo para todos ---------- */
+const esperaP = () => new Promise(r => setTimeout(r, 5));
+test('CV · V81 · padrão: abre em out/2026 (4 meses ou até o último mês da Programação); a Programação publicada em outro período NÃO muda o relatório; sem ↺ Padrão', async () => {
+  const pub = PUB(); pub.par.per = { de: '2026-11', ate: '2026-12', em: 'x' };   /* a Programação publicou nov–dez: antes o relatório seguia isso */
+  const t = await abre({ perDef: null, saldos: null, f: { pub } }), h = t.html();
+  assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12']); assert.match(h, /Fluxo de Caixa · out\/2026 a dez\/2026/); assert.ok(!/id="rxp-padrao"/.test(h), 'é o padrão: sem ↺ Padrão');
+  assert.match(h, /<option value="2026-10" selected>out\/2026<\/option>/); assert.ok(!/<option value="2026-12" selected>[^<]*<\/option>[\s\S]*?<option value="2026-12" selected>/.test(h));
+  assert.equal(JSON.parse(t.store['csd_rxp_v1']).v, 2, 'a escolha guardada leva a versão do formato');
+});
+test('CV · V81 · padraoRxp (função pura): início em out/2026, 4 meses, limites da Programação e período definido válido', () => {
+  const { _padrao: pd } = loadRxp({ fx: {}, dash: {} }).rxp, M_ = (a, b) => { const o = []; for (let y = 2026, m = a; ; m++) { if (m > 12) { m = 1; y++ } const k = y + '-' + String(m).padStart(2, '0'); o.push(k); if (k >= b) break } return o };
+  assert.deepEqual(dup(pd(['2026-09', '2026-10', '2026-11', '2026-12'], null)), { de: '2026-10', ate: '2026-12' }, 'a base acaba em dez: vai até dez');
+  assert.deepEqual(dup(pd(M_(7, '2027-03'), null)), { de: '2026-10', ate: '2027-01' }, 'jul/2026–mar/2027: out–jan (4 meses)');
+  assert.deepEqual(dup(pd(['2026-10'], null)), { de: '2026-10', ate: '2026-10' }); assert.deepEqual(dup(pd(['2027-01', '2027-02'], null)), { de: '2027-01', ate: '2027-02' }, 'a base começa depois de out: começa no 1º mês dela');
+  assert.deepEqual(dup(pd(M_(1, '2026-06'), null)), { de: '2026-03', ate: '2026-06' }, 'base toda anterior a out: os últimos 4 meses'); assert.deepEqual(dup(pd([], null)), { de: '', ate: '' });
+  const ML = M_(7, '2027-03'); assert.deepEqual(dup(pd(ML, { de: '2026-12', ate: '2027-03' })), { de: '2026-12', ate: '2027-03' }, 'o período definido, se existe na Programação, vale');
+  for (const ruim of [{ de: '2027-04', ate: '2027-05' }, { de: '2026-12', ate: '2026-11' }, { de: '2026-12', ate: '2027-09' }]) assert.deepEqual(dup(pd(ML, ruim)), { de: '2026-10', ate: '2027-01' }, 'definido fora da base ou invertido: volta ao automático');
+});
+test('CV · V81 · a escolha que a pessoa tinha guardada antes (formato antigo, vinda da Programação) é descartada; a nova, v2, vale', async () => {
+  const velho = await abre({ perDef: null, ls: { csd_rxp_v1: JSON.stringify({ de: '2026-12', ate: '2026-12', pub: '2026-12|2026-12|x' }) } }); assert.deepEqual(arr(velho.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12'], 'abre em out, não em dez');
+  const novo = await abre({ perDef: null, ls: { csd_rxp_v1: JSON.stringify({ v: 2, de: '2026-11', ate: '2026-11', pub: '' }) } }); assert.deepEqual(arr(novo.rxp._modelo().ms), ['2026-11'], 'a escolha da pessoa, no formato novo, é respeitada'); assert.match(novo.html(), /id="rxp-padrao"/);
+});
+test('CV · V81 · botões do período: só o administrador vê "📤 Definir período para todos" (quando o período da tela difere do padrão) e "✕ Voltar ao automático" (quando há período definido)', async () => {
+  const tem = (h, id) => new RegExp('id="' + id + '"').test(h);
+  /* nada definido, administrador, período = padrão: nenhum botão */
+  const a0 = await abre({ perDef: null, admin: true }); for (const id of ['rxp-defper', 'rxp-autoper', 'rxp-padrao', 'rxp-perinfo']) assert.ok(!tem(a0.html(), id), id + ' não aparece');
+  /* escolheu outro período: Definir + ↺ Padrão + aviso "só você vê" */
+  a0.rxp.per('de', '2026-11'); await esperaP(); { const h = a0.html(); assert.ok(tem(h, 'rxp-defper') && tem(h, 'rxp-padrao') && !tem(h, 'rxp-autoper')); assert.match(h, /id="rxp-defper"[^>]*onclick="rxp\.defPer\(\)"[^>]*>📤 Definir período para todos</); assert.match(h, /id="rxp-perinfo"[^>]*>só você vê este período</); assert.match(h, /Faz de nov\/2026 a dez\/2026 o período com que o relatório abre/) }
+  /* quem não é administrador nunca vê os botões de definir */
+  const v0 = await abre({ perDef: null }); v0.rxp.per('de', '2026-11'); await esperaP(); for (const id of ['rxp-defper', 'rxp-autoper', 'rxp-perinfo']) assert.ok(!tem(v0.html(), id), 'visualizador: sem ' + id); assert.ok(tem(v0.html(), 'rxp-padrao'));
+  /* há período definido (= o da tela): administrador vê "Voltar ao automático"; todos veem "padrão definido pelo administrador" */
+  const ad = await abre({ admin: true }), vi = await abre({}); assert.ok(tem(ad.html(), 'rxp-autoper') && !tem(ad.html(), 'rxp-defper')); assert.match(ad.html(), /id="rxp-autoper"[^>]*onclick="rxp\.autoPer\(\)"[^>]*>✕ Voltar ao automático</); for (const t of [ad, vi]) assert.match(t.html(), /id="rxp-perinfo"[^>]*>padrão definido pelo administrador</);
+  assert.ok(!tem(vi.html(), 'rxp-autoper') && !tem(vi.html(), 'rxp-defper'));
+  /* o definido tem meses que a Programação não tem: avisa o administrador e vale o automático */
+  const fora = await abre({ admin: true, perDef: { de: '2027-04', ate: '2027-05', em: 'z' } }); assert.deepEqual(arr(fora.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12']); assert.match(fora.html(), /id="rxp-perinfo"[^>]*>⚠ o período definido \(abr\/2027 a mai\/2027\) tem meses que não existem na Programação/); assert.ok(tem(fora.html(), 'rxp-autoper'));
+  for (const ruim of [{ de: '2026-12', ate: '2026-11', em: 'z' }, { de: '2026-13', ate: '2026-12', em: 'z' }, { de: 'x', ate: '2026-12' }, 'texto']) { const r = await abre({ admin: true, perDef: ruim }); assert.equal(r.rxp._saldos().per, null, 'registro malformado/invertido é ignorado: ' + JSON.stringify(ruim)); assert.ok(!tem(r.html(), 'rxp-autoper') && !tem(r.html(), 'rxp-perinfo'), 'sem botão nem aviso'); assert.deepEqual(arr(r.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12']) }
+  const foraV = await abre({ perDef: { de: '2027-04', ate: '2027-05', em: 'z' } }); assert.ok(!tem(foraV.html(), 'rxp-perinfo'), 'o aviso é só do administrador');
+});
+test('CV · V81 · administrador define o período para todos: pede confirmação, grava { v, s, per } mantendo os saldos (inclusive os digitados por outro no meio-tempo) e passa a valer', async () => {
+  const t = await abre({ perDef: null, admin: true }); t.rxp.per('de', '2026-11'); await esperaP(); assert.equal(t.B.gravadas.length, 0);
+  t.rxp.defPer(); assert.equal(t.dl.n, 1); assert.equal(t.dl.t, 'Definir o período para todos?'); assert.match(t.dl.x, /<b>Realizado x Projetado<\/b> em <b>nov\/2026 a dez\/2026<\/b> \(2 meses\), no lugar de out\/2026 a dez\/2026/); assert.match(t.dl.x, /em até 60 segundos/); assert.match(t.dl.x, /Não muda a Programação Financeira/);
+  assert.equal(t.B.gravadas.length, 0, 'só confirmar grava'); t.B.dados.s['2026-11'] = { ...(t.B.dados.s['2026-11'] || {}), [PRINC]: 777.77 };   /* outro administrador digitou um saldo enquanto a janela estava aberta */
+  await t.dl.fn(); assert.equal(t.B.gravadas.length, 1); const g = t.B.gravadas[0]; assert.equal(g.k, 'rxp_saldos'); assert.equal(g.a, 'Saldos bancários (digitado)'); assert.equal(g.d.v, 1);
+  assert.deepEqual(dup(g.d.per).de + '|' + g.d.per.ate, '2026-11|2026-12'); assert.match(g.d.per.em, /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/); assert.equal(g.d.s['2026-11'][PRINC], 777.77, 'o saldo digitado no meio-tempo foi mantido'); assert.deepEqual(Object.keys(g.d).sort(), ['per', 's', 'v']);
+  assert.deepEqual(dup(g.d.s['2026-09']), dup(SALDOS['2026-09']), 'os demais saldos ficam como estavam'); assert.deepEqual(dup(t.rxp._saldos().per), dup(g.d.per));
+  const h = t.html(); assert.match(h, /id="rxp-permsg"[^>]*role="status">✔ Período nov\/2026 a dez\/2026 definido para todos/); assert.match(h, /id="rxp-permsg" class="mt-2 text-sm text-emerald-700/, 'sucesso em verde'); assert.ok(!/id="rxp-defper"/.test(h) && !/id="rxp-padrao"/.test(h), 'agora é o padrão'); assert.match(h, /padrão definido pelo administrador/); assert.match(h, /id="rxp-autoper"/);
+  assert.equal(JSON.parse(t.store['csd_rxp_v1']).pub, kp(g.d.per), 'o administrador já adotou a própria publicação');
+  /* mudar o De/Até depois limpa o recado */ t.rxp.per('de', '2026-10'); await esperaP(); assert.ok(!/id="rxp-permsg"/.test(t.html()));
+  /* outra pessoa (visualizador) abre o relatório: cai no período definido */
+  const w = await abre({ perDef: g.d.per, saldos: g.d.s }); assert.deepEqual(arr(w.rxp._modelo().ms), ['2026-11', '2026-12']);
+});
+const kp = p => p.de + '|' + p.ate + '|' + (p.em || '');
+test('CV · V81 · "Voltar ao automático": apaga o período definido (grava só { v, s }), o relatório volta a abrir em out e a tela troca na hora', async () => {
+  const t = await abre({ admin: true }); assert.deepEqual(arr(t.rxp._modelo().ms), MS); t.rxp.autoPer(); assert.equal(t.dl.n, 1); assert.equal(t.dl.t, 'Voltar ao período automático?'); assert.match(t.dl.x, /Apaga o período definido \(set\/2026 a dez\/2026\)\. O relatório volta a abrir em <b>out\/2026 a dez\/2026<\/b> \(a partir de out\/2026\)/);
+  await t.dl.fn(); assert.equal(t.B.gravadas.length, 1); assert.deepEqual(Object.keys(t.B.gravadas[0].d).sort(), ['s', 'v'], 'sem a chave per'); assert.deepEqual(dup(t.B.gravadas[0].d.s['2026-10']), dup(SALDOS['2026-10']));
+  assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12']); assert.match(t.html(), /id="rxp-permsg"[^>]*>✔ Período definido apagado: o relatório volta a abrir em out\/2026 a dez\/2026/); assert.ok(!/id="rxp-autoper"/.test(t.html()) && !/id="rxp-padrao"/.test(t.html()));
+  assert.equal(t.rxp._saldos().per, null);
+  const sem = await abre({ admin: true, perDef: null }); sem.rxp.autoPer(); assert.equal(sem.dl.n, 0, 'nada definido: nada a apagar');
+});
+test('CV · V81 · salvar os saldos digitados mantém o período definido (não o apaga)', async () => {
+  const t = await abre({ admin: true });
+  const c = t.campos()[0]; assert.ok(c, 'há campos de saldo'); c.value = '1.234,56'; t.rxp.sdIn(c.dataset.m); await t.rxp.sdSalva();
+  assert.equal(t.B.gravadas.length, 1); assert.deepEqual(dup(t.B.gravadas[0].d.per), dup(PER_DEF()), 'o período definido segue no registro'); assert.equal(t.B.gravadas[0].d.s[c.dataset.m][c.dataset.c], 1234.56);
+  assert.deepEqual(dup(t.rxp._saldos().per), dup(PER_DEF()));
+});
+test('CV · V81 · trava dupla e erros: quem não é administrador não abre a janela nem grava; perder o poder de administrador antes de confirmar não grava; erro do banco avisa sem mudar nada', async () => {
+  const v = await abre({ perDef: null }); v.rxp.per('de', '2026-11'); await esperaP(); v.rxp.defPer(); v.rxp.autoPer(); assert.equal(v.dl.n, 0, 'visualizador: nada abre'); assert.equal(v.B.gravadas.length, 0);
+  const v1 = await abre({}); assert.ok(v1.rxp._saldos().per, 'há período definido'); v1.rxp.autoPer(); v1.rxp.defPer(); assert.equal(v1.dl.n, 0, 'visualizador, mesmo com período definido: não abre a janela de voltar ao automático'); assert.equal(v1.B.gravadas.length, 0);
+  const a = await abre({ perDef: null, admin: true }); a.rxp.per('de', '2026-11'); await esperaP(); a.rxp.defPer(); assert.equal(a.dl.n, 1); a.ctx.PERM.admin = false; await a.dl.fn(); assert.equal(a.B.gravadas.length, 0, 'sem ser administrador na hora de confirmar: não grava');
+  const e = await abre({ perDef: null, admin: true, gravarErro: 'new row violates row-level security policy' }); e.rxp.per('de', '2026-11'); await esperaP(); e.rxp.defPer(); await e.dl.fn();
+  assert.equal(e.B.gravadas.length, 0); assert.equal(e.rxp._saldos().per, null); assert.match(e.html(), /id="rxp-permsg"[^>]*>[^<]*rode o arquivo supabase\/rxp-saldos\.sql/); assert.match(e.html(), /id="rxp-permsg" class="mt-2 text-sm text-rose-600/, 'erro em vermelho'); assert.deepEqual(arr(e.rxp._modelo().ms), ['2026-11', '2026-12'], 'a tela continua como estava'); assert.ok(/id="rxp-defper"/.test(e.html()), 'o botão continua para tentar de novo');
+  const l = await abre({ perDef: null, admin: true }); l.rxp.per('de', '2026-11'); await esperaP(); l.rxp.defPer(); l.ctx.BASE.ler = async () => { throw new Error('sem rede') }; await l.dl.fn(); assert.equal(l.B.gravadas.length, 0); assert.match(l.html(), /id="rxp-permsg"[^>]*>Não consegui salvar o período: [^<]*sem rede[^<]*nada foi gravado/);
+});
+test('CV · V81 · quem está com o relatório aberto vê o período que o administrador definir na próxima conferência (a cada 60 s); sem mudança nada é refeito', async () => {
+  const t = await abre({ perDef: null }); assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-10', '2026-11', '2026-12']); const m0 = t.rxp._modelo();
+  await t.rxp._carrega(true); assert.equal(t.rxp._modelo(), m0, 'nada mudou: o modelo é o mesmo (a conferência não refaz a tela)');
+  t.B.dados.per = { de: '2026-11', ate: '2026-12', em: '2026-12-09T20:00:00Z' }; await t.rxp._carrega(true);
+  assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-11', '2026-12'], 'a tela aberta adotou o período definido'); assert.match(t.html(), /padrão definido pelo administrador/);
+  t.rxp.per('de', '2026-12'); await esperaP(); t.B.dados.per = { de: '2026-11', ate: '2026-12', em: '2026-12-09T20:00:00Z' }; await t.rxp._carrega(true); assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-12'], 'a mesma publicação não volta a valer: a escolha da pessoa fica');
+  t.B.dados.per = { de: '2026-10', ate: '2026-11', em: '2026-12-09T21:00:00Z' }; await t.rxp._carrega(true); assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-10', '2026-11'], 'uma nova definição vale de novo, uma vez');
+  /* a definição passa a ser igual ao que a pessoa já tem na tela: o período não muda, mas a marca "padrão definido" tem de aparecer (o registro mudou) */
+  const u = await abre({ perDef: null, ls: { csd_rxp_v1: JSON.stringify({ v: 2, de: '2026-11', ate: '2026-12', pub: '' }) } }); assert.ok(!/padrão definido pelo administrador/.test(u.html())); assert.match(u.html(), /id="rxp-padrao"/);
+  u.B.dados.per = { de: '2026-11', ate: '2026-12', em: 'nova' }; await u.rxp._carrega(true); assert.match(u.html(), /padrão definido pelo administrador/, 'a tela é refeita quando só o registro do período mudou'); assert.ok(!/id="rxp-padrao"/.test(u.html()));
+});
+test('CV · V81 · código: o relatório não segue mais o período da Programação (nem p.pub nem p.padrao); constantes do padrão; uma única base lida e gravada; index com versão nova', () => {
+  const cod = ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(ler('js/modulos/realizado_projetado.js'), /const PADRAO_INI = '2026-10', PADRAO_N = 4;/); assert.ok(!/\bp\.pub\b|\bP\.padrao\b|\bp\.padrao\b/.test(cod), 'sem o período publicado nem o padrão da Programação');
+  assert.match(cod, /const LS = 'csd_rxp_v1', LSV = 2;/); assert.match(cod, /rxp_saldos\.per|\bper: nova\b/); assert.ok(/PERM\.admin \|\| SALVANDO/.test(cod), 'gravaPer confere o administrador');
+  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('?v=20261209-db"'), f); assert.equal((idx.match(/\?v=20261209-db"/g) || []).length, 5);
+  assert.match(ler('supabase/rxp-saldos.sql'), /per: \{ de, ate, em \}|rxp_saldos/);
 });
