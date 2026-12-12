@@ -365,8 +365,8 @@
 
   /* lançamentos por trás de cada valor (pedido CT · V79) ----------------------------------------------------------------------------------------------------- */
   /* PURO (testável): o que a janela mostra ao clicar num valor da tabela.
-     w = 'R' (Realizado: lançamentos do Dashboard que a regra do REAL contou) | 'P' (Projetado: lançamentos da Programação, em duas listas — Protheus 'P' e Outras fontes 'O'; nas ENTRADAS não há lançamento
-         individual, só o que o administrador lançou em ⚙ Parâmetros, por semana: lista 'E')
+     w = 'R' (Realizado: lançamentos do Dashboard que a regra do REAL contou, lista 'R') | 'P' (Projetado: lançamentos da Programação — desde o pedido CW · V82 numa lista ÚNICA 'T', com TOTVS e Outras Fontes juntos e a coluna ORIGEM
+         (js/core/lancamentos_origem.js); a origem só identifica de onde o lançamento veio, NÃO decide se é realizado ou projetado; nas ENTRADAS não há lançamento individual, só o que o administrador lançou em ⚙ Parâmetros, por semana: lista 'E')
      k = 'ent' | 'sai' | 'c<n>' (n = posição da categoria em m.cats) · i = posição do mês (−1 = coluna “Total acumulado”: os MESMOS meses que a coluna soma — W no realizado, TI no projetado).
      Os valores têm o MESMO sinal da célula (saídas negativas); soma = Σ da lista e ok = confere com a célula (1 centavo de tolerância). Célula sem valor (– ou 0,00) = null (nada a abrir). */
   function lancamentos(m, Pf, Dd, w, k, i) {
@@ -378,7 +378,7 @@
     const idx = tot ? (w == 'R' ? m.T.W : m.T.TI) : [i], ms = idx.map(j => m.mes[j].m), set = new Set(ms),
       rot = tot ? 'Total acumulado · ' + PER.lb(ms[0]) + (ms.length > 1 ? ' a ' + PER.lb(ms[ms.length - 1]) : '') : PER.lb(ms[0]),
       nome = k == 'ent' ? '(+) Entradas' : k == 'sai' ? '(−) Saídas' : l.k,
-      ord = (a, b) => { const x = a.d || a.a || '', y = b.d || b.a || ''; return x < y ? -1 : x > y ? 1 : Math.abs(b.v) - Math.abs(a.v) };
+      ord = (a, b) => window.LANC.ordem(a, b);   /* a mesma ordem cronológica da Programação (data crescente; na mesma data, o maior valor primeiro) */
     let L;
     if (w == 'R') {
       L = { R: ((Dd && Dd.lanc) || []).filter(x => set.has(x.m) && (k == 'ent' ? x.t == 'ent' : x.t == 'sai' && (k == 'sai' || l.dn.includes(String(x.c))))).map(x => ({ ...x, v: x.t == 'ent' ? x.v : ng(x.v) })) };
@@ -386,55 +386,54 @@
       L = { E: [] }; ms.forEach(mm => (((Pf && Pf.entSem) || {})[mm] || []).forEach((c, n) => { if (Math.abs(c.v) >= .005) L.E.push({ m: mm, n: n + 1, a: c.a, b: c.b, v: c.v }) }));
     } else {
       const A = ((Pf && Pf.itens) || []).filter(x => set.has(x.d.slice(0, 7)) && (k == 'sai' || x.c == l.k)).map(x => ({ ...x, v: ng(x.v) }));
-      L = { P: A.filter(x => x.s == 'P'), O: A.filter(x => x.s == 'O') };
+      L = { T: A };   /* TOTVS (s:'P') e Outras Fontes (s:'O') numa lista só: cada item continua com o seu s, que é a ORIGEM; nada é somado nem descartado por origem */
     }
     Object.values(L).forEach(a => a.sort(ord));
     const todos = [].concat(...Object.values(L)), soma = r2(todos.reduce((t, x) => t + x.v, 0));
     return { w, k, i, tot, rot, ms, nome, alvo, L, abas: Object.keys(L), soma, n: todos.length, ok: Math.abs(soma - alvo) < .015 };
   }
   let DR = null;   /* janela aberta: { d: resultado de lancamentos(), aba: lista mostrada, q: texto do filtro } */
-  const ABA_N = { P: 'Protheus', O: 'Outras fontes' };
-  /* colunas de cada lista: t = título, g = valor (ordenar e filtrar), h = célula em HTML, r = alinhada à direita */
+    /* colunas de cada lista: t = título, g = valor (ordenar e filtrar), h = célula em HTML, r = alinhada à direita */
   function colunas(d, a) {
     const txt = (t, g) => ({ t, g, h: x => { const v = g(x); return `<td class="px-2 py-1 max-w-[260px] truncate" title="${esc(v)}">${esc(v) || '—'}</td>` } }),
       dta = (t, g) => ({ t, g, h: x => `<td class="px-2 py-1 whitespace-nowrap">${brd(g(x))}</td>` }),
       val = { t: 'Valor (R$)', r: 1, g: x => x.v, h: x => `<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap${neg(x.v)}">${fn(x.v)}</td>` },
       ct = d.k == 'sai' ? [txt('Categoria', x => x.c)] : [];   /* a coluna Categoria só aparece em “todas as categorias” (Saídas) */
-    if (a == 'P') return [dta('Vencimento', x => x.d), txt('Fornecedor', x => x.f), txt('Título', x => (x.tp + ' ' + x.t).trim()), txt('Histórico', x => x.h), ...ct, val];
-    if (a == 'O') return [dta('Data prevista', x => x.d), txt('Fornecedor', x => x.f), txt('Setor', x => x.se), txt('Responsável', x => x.rs), txt('Status', x => x.h), ...ct, val];
+    if (a == 'T') return window.LANC.colunas({ esc, brd, fn, neg, cat: d.k == 'sai' });   /* Projetado: as MESMAS colunas da Programação (Data prevista, Fornecedor, Título, Setor, Responsável, Histórico, [Categoria], Valor, ORIGEM) */
     if (a == 'E') return [txt('Mês', x => PER.lb(x.m)), txt('Semana', x => 'Semana ' + x.n), txt('Período', x => brd(x.a) + ' a ' + brd(x.b)), val];
     return [dta('Data', x => x.d), txt('Cliente / Fornecedor', x => x.f), txt('Histórico', x => x.h), txt('Título', x => [x.tp, x.ti].filter(Boolean).join(' ') + (x.pa ? ' · parc. ' + x.pa : '')), ...ct, txt('Conta', x => [x.bk, x.co].filter(Boolean).join(' · ')), val];
   }
   const drKey = () => 'rxp-dr-' + DR.aba + (DR.d.k == 'sai' ? 'c' : '');
   /* corpo da janela (o que muda com o filtro e com a ordem): tabela + nota; o texto do filtro fica fora, para não perder o foco ao digitar */
   function drCorpo() {
-    const d = DR.d, aba = DR.aba, C = colunas(d, aba), all = d.L[aba], q = N(DR.q || '').trim(),
+    const MAXL = DR.aba == 'T' ? 1200 : 600 /* linhas desenhadas: o Projetado tinha 600 por origem, agora é uma lista só (1200) */, d = DR.d, aba = DR.aba, C = colunas(d, aba), base = d.L[aba], all = aba == 'T' ? window.LANC.filtra(base, DR.o) : base, q = N(DR.q || '').trim(),
       F = q ? all.filter(x => N(C.map(c => c.g(x)).concat(fn(x.v)).join(' ')).includes(q)) : all,
-      A = window.ORDT ? ORDT.order(F, drKey(), C.map(c => c.g)) : F, vazio = q ? 'Nenhum lançamento com esse texto.' : 'Nenhum lançamento ' + (aba == 'P' ? 'do Protheus' : aba == 'O' ? 'de Outras fontes' : '') + ' neste valor.';
-    return `<div class="overflow-auto" style="max-height:50vh"><table class="w-full text-xs whitespace-nowrap" data-tab="rxpdr${aba}" data-sort-key="${drKey()}"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${C.map(c => `<th class="px-2 py-1 ${c.r ? 'text-right' : 'text-left'}">${c.t}</th>`).join('')}</tr></thead>
-      <tbody>${A.slice(0, 600).map(x => '<tr class="border-t border-slate-200 dark:border-slate-800">' + C.map(c => c.h(x)).join('') + '</tr>').join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">${vazio}</td></tr>`}</tbody></table></div>`
-      + (A.length > 600 ? `<p class="text-xs text-slate-500 mt-1">Mostrando os 600 primeiros de ${A.length} lançamentos${q ? ' filtrados' : ''}: use o filtro acima para achar o que procura.</p>` : '')
-      + (q ? `<p class="text-xs text-slate-500 mt-1" id="rxp-drf">Filtro: ${F.length} de ${all.length} lançamento(s) · soma <b class="tabular-nums">${fn(F.reduce((t, x) => t + x.v, 0))}</b></p>` : '');
+      A = window.ORDT ? ORDT.order(F, drKey(), C.map(c => c.g)) : F, vazio = q ? 'Nenhum lançamento com esse texto.' : 'Nenhum lançamento' + (aba == 'T' && DR.o != 'T' ? ' ' + (DR.o == 'P' ? window.LANC.ORIGEM.P : 'de ' + window.LANC.ORIGEM.O) : '') + ' neste valor.',
+      filtrado = !!q || all.length != base.length;
+    return `<div class="overflow-auto" style="max-height:50vh"><table class="w-full text-xs whitespace-nowrap" data-tab="rxpdr${aba}" data-sort-key="${drKey()}"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${C.map(window.LANC.th).join('')}</tr></thead>
+      <tbody>${A.slice(0, MAXL).map(x => '<tr class="border-t border-slate-200 dark:border-slate-800">' + C.map(c => c.h(x)).join('') + '</tr>').join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">${vazio}</td></tr>`}</tbody></table></div>`
+      + (A.length > MAXL ? `<p class="text-xs text-slate-500 mt-1">Mostrando os ${MAXL} primeiros de ${A.length} lançamentos${filtrado ? ' filtrados' : ''}: use o filtro acima para achar o que procura.</p>` : '')
+      + (filtrado ? `<p class="text-xs text-slate-500 mt-1" id="rxp-drf">Filtro: ${F.length} de ${base.length} lançamento(s)${aba == 'T' && DR.o != 'T' ? ' · ' + esc(window.LANC.ORIGEM[DR.o]) : ''} · soma <b class="tabular-nums">${fn(F.reduce((t, x) => t + x.v, 0))}</b></p>` : '');
   }
   function drHtml() {
-    const d = DR.d, aba = DR.aba, sub = a => d.L[a].reduce((t, x) => t + x.v, 0), W = d.w == 'R';
+    const d = DR.d, aba = DR.aba, W = d.w == 'R';
     const fonte = W ? 'Realizado: lançamentos do Dashboard Financeiro — ' + realTxt() + '.'
       : d.k == 'ent' ? 'Projetado: entradas lançadas em ⚙ Parâmetros da Programação Financeira, por semana (as entradas não vêm do Protheus nem de Outras fontes).'
-        : 'Projetado: lançamentos da Programação Financeira — Protheus (TOTVS) e Outras fontes.';
-    const tc = a => `<button type="button" role="tab" id="rxp-dt-${a}" data-aba="${a}" aria-selected="${aba == a}" aria-controls="rxp-drp" tabindex="${aba == a ? 0 : -1}" class="px-3 py-1.5 rounded-lg text-sm font-medium text-left border ${aba == a ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}" onclick="rxp.dra('${a}')">${ABA_N[a]}<span class="block text-[11px] font-normal ${aba == a ? 'text-indigo-100' : 'text-slate-500'}">${d.L[a].length} lançamento(s) · ${fn(sub(a))}</span></button>`;
+        : 'Projetado: lançamentos da Programação Financeira — TOTVS e Outras Fontes numa tabela só (coluna Origem).';
     return `<h2 class="text-lg font-bold mb-1">${esc(d.nome)} · ${W ? 'Realizado' : 'Projetado'}</h2>
       <p class="text-sm text-slate-500 mb-1" id="rxp-drt">${esc(d.rot)} · ${d.n} lançamento(s) · total <b class="tabular-nums${neg(d.soma)}">${fn(d.soma)}</b> ${d.ok ? '<span class="text-emerald-600 dark:text-emerald-400">✔ confere com a tabela</span>' : '<span class="text-rose-600 dark:text-rose-400">⚠ diferença de ' + fn(r2(d.soma - d.alvo)) + ' em relação à tabela (' + fn(d.alvo) + ')</span>'}</p>
       <p class="text-xs text-slate-500 mb-3">${esc(fonte)}</p>
-      ${d.abas.length > 1 ? `<div role="tablist" aria-label="Origem dos lançamentos" class="flex flex-wrap gap-2 mb-3" onkeydown="rxp.drk(event)">${d.abas.map(tc).join('')}</div>` : ''}
+      ${aba == 'T' ? window.LANC.barra({ pre: 'rxp-do', on: 'rxp.dra', atual: DR.o, res: window.LANC.resumo(d.L.T), fmt: fn }) : ''}
       <div class="mb-2"><input id="rxp-drq" type="search" class="inp w-full" placeholder="🔍 Filtrar esta lista (fornecedor, histórico, categoria, valor…)" aria-label="Filtrar os lançamentos" autocomplete="off" oninput="rxp.drq(this.value)" value="${esc(DR.q)}"></div>
-      <div id="rxp-drp"${d.abas.length > 1 ? ` role="tabpanel" aria-labelledby="rxp-dt-${aba}"` : ''}><div id="rxp-drc">${drCorpo()}</div></div>
+      <div id="rxp-drp"><div id="rxp-drc">${drCorpo()}</div></div>
       <div class="flex justify-end mt-3"><button class="btn2" onclick="closeMd()">Fechar</button></div>`;
   }
   document.addEventListener('report-sort', e => { if (e.detail && String(e.detail.key).startsWith('rxp-dr-') && DR) { const c = document.getElementById('rxp-drc'); if (c) c.innerHTML = drCorpo() } });
   function abreLanc(w, k, i) {
+    if (!window.LANC) { mo('<h2 class="text-lg font-bold mb-2">Não abri os lançamentos</h2><p class="text-sm text-slate-600 dark:text-slate-300 mb-3">Falta carregar o arquivo <b>js/core/lancamentos_origem.js</b>. Atualize a página (Ctrl+F5); se continuar, envie o site completo de novo.</p><div class="flex justify-end"><button class="btn2" onclick="closeMd()">Fechar</button></div>'); return }   /* página antiga em cache + arquivos novos */
     const d = lancamentos(M, P, D, w, k, +i); if (!d) return;
-    DR = { d, aba: d.abas.includes('P') ? (d.L.P.length || !d.L.O.length ? 'P' : 'O') : d.abas[0], q: '' };
-    mo('<div id="rxp-drw">' + drHtml() + '</div>'); const wd = document.getElementById('mdb'); if (wd) wd.style.maxWidth = d.k == 'ent' && d.w == 'P' ? '44rem' : d.w == 'R' || d.k == 'sai' ? '80rem' : '66rem';
+    DR = { d, aba: d.abas[0], o: 'T', q: '' };   /* o = filtro de origem (T todas · P TOTVS · O Outras Fontes); q = texto do filtro */
+    mo('<div id="rxp-drw">' + drHtml() + '</div>'); const wd = document.getElementById('mdb'); if (wd) wd.style.maxWidth = d.k == 'ent' && d.w == 'P' ? '44rem' : d.w == 'R' ? '80rem' : d.k == 'sai' ? '88rem' : '76rem';
   }
 
   /* gráficos ------------------------------------------------------------------------------------------------------------------------------------------------- */
@@ -654,11 +653,10 @@
     tg() { OPEN = !OPEN; const b = document.getElementById('rxp-tg'); if (b) { b.textContent = OPEN ? '▾' : '▸'; b.setAttribute('aria-expanded', OPEN) } VIEW.querySelectorAll('tr[data-sub]').forEach(r => r.classList.toggle('hidden', !OPEN)) },
     sdIn, sdSalva, sdDesc, sdAb(o) { SDOPEN = !!o },
     xl, pdf,
-    /* clicar num valor da tabela abre os lançamentos (pedido CT · V79): dr = abrir · dra = trocar Protheus / Outras fontes · drq = filtrar · drk = setas entre as abas */
+    /* clicar num valor da tabela abre os lançamentos (pedido CT · V79): dr = abrir · dra = filtro de origem (T todas · P TOTVS · O Outras Fontes; pedido CW · V82) · drq = filtrar pelo texto */
     dr: abreLanc,
-    dra(a) { const w = document.getElementById('rxp-drw'); if (!DR || !w || !DR.d.L[a]) return; DR.aba = a; DR.q = ''; w.innerHTML = drHtml(); const b = document.getElementById('rxp-dt-' + a); if (b) b.focus() },
+    dra(o) { const w = document.getElementById('rxp-drw'); if (!DR || !w || DR.aba != 'T' || (o != 'T' && o != 'P' && o != 'O')) return; DR.o = o; w.innerHTML = drHtml(); const b = document.getElementById('rxp-do-' + o); if (b) b.focus() },
     drq(v) { if (!DR) return; DR.q = String(v == null ? '' : v); const c = document.getElementById('rxp-drc'); if (c) c.innerHTML = drCorpo() },
-    drk(e) { if (!DR) return; const A = DR.d.abas; if (e.key == 'ArrowLeft' || e.key == 'Home') { e.preventDefault(); this.dra(A[0]) } else if (e.key == 'ArrowRight' || e.key == 'End') { e.preventDefault(); this.dra(A[A.length - 1]) } },
     /* ajudantes puros, para os testes */
     calc, casar, chave, variacao, varHtml, num, MAPA, _padrao: padraoRxp, _lanc: lancamentos, _dr: () => DR, _modelo: () => M, _saldos: () => SD, _carrega: carrega
   };

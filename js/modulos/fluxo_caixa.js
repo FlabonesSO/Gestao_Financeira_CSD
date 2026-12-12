@@ -23,8 +23,9 @@
    (a tabela public.bases não tem DELETE; sem SQL novo). Os PARÂMETROS NÃO SÃO APAGADOS (AW): o saldo inicial de cada mês (o saldo real de banco lançado), as entradas, os aportes, o Informe Nº e o período publicado seguem dentro desse payload (par) e
    a importação seguinte os lê de lá (up()), como numa importação comum. Quem lê trata `limpa` como “nenhuma base publicada”. Só uma base limpa SEM nenhum parâmetro é tratada como PRIMEIRA importação. Pede confirmação e registra na Auditoria.
    CARTÃO SALDO INICIAL (pedido AU): quem não é admin vê SÓ o cartão com o saldo inicial (total). Investimento e Contamax (caixas de lançamento) aparecem só para o admin (fluxo.publicar), para atualizar — ver kSaldo().
-   LANÇAMENTOS PROJETADOS: clicar num valor da tabela ou numa barra dos gráficos filtra E abre uma janela com a tabela dos lançamentos, com as opções "Lançamentos TOTVS" (Protheus) e
-   "Lançamentos (Outras Fontes)" no alto (cada uma com a sua tabela, contagem e soma). Ver dr().
+   LANÇAMENTOS PROJETADOS: clicar num valor da tabela ou numa barra dos gráficos filtra E abre uma janela com a tabela dos lançamentos. Desde o pedido CW (V82) é UMA tabela só, com TOTVS e Outras Fontes juntos e a coluna ORIGEM por último
+   (js/core/lancamentos_origem.js, o mesmo da lista do Projetado em Realizado x Projetado); no alto, “Todas as origens · TOTVS · Outras Fontes” é só um filtro com a quantidade e a soma de cada origem. Ver dr().
+   COLUNA I DE OUTRAS FONTES (pedido CW · V82): STATUS passou a se chamar HISTÓRICO (texto livre, nunca um status operacional). parse() lê os dois nomes e o modelo do Excel exportado grava HISTÓRICO.
    📎 BASES ANEXADAS (pedido BX): o botão “📎 Bases anexadas” abre a lista das planilhas do Excel (a base) anexadas, da MAIS RECENTE para a mais antiga, com “⬇ Baixar” para quem vê o relatório (fluxo.ver) e “📎 Anexar base” e
    “🗑 Excluir” para quem atualiza a base (fluxo.publicar; o administrador tem tudo). Anexar só GUARDA o arquivo para quem quiser baixar: não importa nem publica nada (isso continua no “⬆ Atualizar base”). Para trocar uma base, exclua e anexe de novo.
    Dados em js/core/fluxo_bases_dados.js (FBA) e supabase/fluxo-bases-anexadas.sql (tabela + bucket privado, regras por permissão, Auditoria por gatilho).
@@ -68,7 +69,10 @@
     const P = [], O = [], hp = cab(ap, ['vencimento real'], 'Protheus'), c1 = { fo: hp.ix('razao social', 'fornecedor'), ti: hp.ix('=titulo', 'titulo'), tp: hp.ix('=tp'), ve: hp.ix('vencimento real'), va: hp.ix('a vencer', 'valor original'), ca: hp.ix('=categoria'), hi: hp.ix('historico') };
     if (c1.ve < 0 || c1.va < 0 || c1.ca < 0) throw new Error('aba Protheus sem as colunas VENCIMENTO REAL, TÍTULOS A VENCER (valor nominal) e CATEGORIA');
     for (let k = hp.hi + 1; k < ap.length; k++) { const r = ap[k], d = isoD(r[c1.ve]), v = num(r[c1.va]); if (!d || !isFinite(v) || !v) continue; P.push([String(r[c1.fo] || '').trim(), String(r[c1.ti] || '').trim(), String(r[c1.tp] || '').trim(), d, r6(v), canon(r[c1.ca]), String(r[c1.hi] || '').trim().slice(0, 90)]) }
-    const ho = cab(ao, ['data prevista de pagamento'], 'Outras Fontes'), c2 = { fo: ho.ix('=fornecedor'), se: ho.ix('setor'), re: ho.ix('colaborador'), pe: ho.ix('periodo'), dt: ho.ix('data prevista de pagamento'), va: ho.ix('=valor'), ca: ho.ix('=categoria'), ob: ho.ix('=status') };
+    const ho = cab(ao, ['data prevista de pagamento'], 'Outras Fontes'), c2 = { fo: ho.ix('=fornecedor'), se: ho.ix('setor'), re: ho.ix('colaborador'), pe: ho.ix('periodo'), dt: ho.ix('data prevista de pagamento'), va: ho.ix('=valor'), ca: ho.ix('=categoria'), ob: ho.ix('=historico', '=status', 'historico') };
+    /* PEDIDO CW · V82 — coluna I da aba Outras Fontes: STATUS → HISTÓRICO. É texto livre (histórico do lançamento), NUNCA um status operacional. A importação reconhece o cabeçalho novo (HISTÓRICO) e o antigo (STATUS), para a planilha de antes
+       continuar entrando sem perder nada; se nenhum dos dois nomes existir (cabeçalho apagado ou outro nome), vale a POSIÇÃO — a coluna I, desde que não seja uma das colunas já reconhecidas — para o conteúdo não se perder em silêncio. */
+    if (c2.ob < 0 && ![c2.fo, c2.se, c2.re, c2.pe, c2.dt, c2.va, c2.ca].includes(8)) c2.ob = 8;
     if (c2.dt < 0 || c2.va < 0 || c2.ca < 0) throw new Error('aba Outras Fontes sem as colunas DATA PREVISTA DE PAGAMENTO, VALOR e CATEGORIA');
     for (let k = ho.hi + 1; k < ao.length; k++) { const r = ao[k], d = isoD(r[c2.dt]), v = num(r[c2.va]); if (!d || !isFinite(v) || !v) continue; O.push([String(r[c2.fo] || '').trim(), String(r[c2.se] || '').trim(), String(r[c2.re] || '').trim(), d, r6(v), canon(r[c2.ca]), String(r[c2.ob] || '').trim().slice(0, 90), (d0 => d0 ? d0.slice(8) + '/' + d0.slice(5, 7) + '/' + d0.slice(0, 4) : String(r[c2.pe] == null ? '' : r[c2.pe]).trim())(r[c2.pe] instanceof Date || typeof r[c2.pe] == 'number' ? isoD(r[c2.pe]) : '')]) }
     /* linhas COMPLETAS das duas bases (todas as colunas, datas como número de série do Excel): a exportação devolve as abas Protheus e Outras Fontes inteiras */
@@ -243,7 +247,7 @@
       if (fc && k != fc) return; /* categoria filtrada: só ela aparece */
       const op = isOpen(k), tc = R.TC[k]; if (!tc.t && !CATS0.includes(k)) return;
       h += `<tr class="border-t border-slate-200 dark:border-slate-800 font-semibold"><td class="px-3 py-1 sticky left-0 z-[1] ${fc == k ? 'bg-indigo-50 dark:bg-slate-800' : 'bg-white dark:bg-black'} whitespace-nowrap select-none"><span class="inline-block w-5 text-center cursor-pointer rounded hover:bg-indigo-500/20" title="Expandir/recolher as origens (Outras Fontes / Protheus)" onclick="fluxo.tg(${kq(k)})">${op ? '▾' : '▸'}</span><span class="cursor-pointer hover:underline ${fc == k ? 'text-indigo-600 dark:text-indigo-300' : ''}" title="${fc == k ? 'Clique para remover o filtro' : 'Clique para filtrar esta categoria'}" onclick="fluxo.fcat(${kq(k)})">${esc(k)}</span></td>${R.cat[k].map((v, i) => cell(k, '', i, v)).join('')}${cell(k, '', -1, tc.t).replace('px-3 py-1', 'px-3 py-1 bg-slate-50 dark:bg-slate-800/60 font-bold')}</tr>`;
-      if (op) [['O', 'Outras Fontes'], ['P', 'Protheus']].forEach(([s, n]) => { h += `<tr class="border-t border-slate-100 dark:border-slate-800/60 text-xs text-slate-500"><td class="pl-9 pr-3 py-1 sticky left-0 z-[1] bg-white dark:bg-black whitespace-nowrap">${n}</td>${R.sub[k][s].map((v, i) => cell(k, s, i, v)).join('')}${cell(k, s, -1, tc[s])}</tr>` })
+      if (op) [['O', 'Outras Fontes'], ['P', 'TOTVS']].forEach(([s, n]) => { h += `<tr class="border-t border-slate-100 dark:border-slate-800/60 text-xs text-slate-500"><td class="pl-9 pr-3 py-1 sticky left-0 z-[1] bg-white dark:bg-black whitespace-nowrap">${n}</td>${R.sub[k][s].map((v, i) => cell(k, s, i, v)).join('')}${cell(k, s, -1, tc[s])}</tr>` })
     });
     h += row('SALDO DO PERÍODO', R.sal, R.T.sal, { b: 1, bg: 'bg-slate-100 dark:bg-slate-800' });
     h += row('SALDO ACUMULADO', R.acc, R.T.acc, { b: 1, c: 'text-indigo-600 dark:text-indigo-300' });
@@ -371,34 +375,33 @@
   }
 
   /* ---------- lançamentos de um valor ou de uma barra ----------
-     Clicar num valor da tabela ou numa barra dos gráficos abre esta janela (o filtro da tela também é aplicado). No alto ficam as duas origens, cada uma com a sua tabela, a sua contagem e a sua soma:
-       "Lançamentos TOTVS" (o Protheus: aba "Prog. Financeira (Protheus)" da planilha) e "Lançamentos (Outras Fontes)" (aba "Prog. Fin. (Outras Fontes)").
-     A soma das duas é o valor em que a pessoa clicou. Quem clica numa linha de origem (Protheus / Outras Fontes) abre já na aba dela; nos demais casos abre na primeira origem que tem lançamentos. */
-  const ORI = { P: { n: 'Lançamentos TOTVS', v: 'TOTVS', d: 'Títulos do Protheus (TOTVS): aba “Prog. Financeira (Protheus)” da planilha' }, O: { n: 'Lançamentos (Outras Fontes)', v: 'de Outras Fontes', d: 'Aba “Prog. Fin. (Outras Fontes)” da planilha' } };
-  let DR = null; /* janela aberta: { k: categoria (null = todas), c: período, L: { P: [...], O: [...] }, aba: 'P' | 'O' } */
-  const drSoma = L => L.reduce((q, x) => q + x.v, 0), drOrd = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v;
+     Clicar num valor da tabela ou numa barra dos gráficos abre esta janela (o filtro da tela também é aplicado).
+     PEDIDO CW · V82 — UMA tabela só, com TODOS os lançamentos (TOTVS e Outras Fontes juntos, em ordem cronológica) e a coluna ORIGEM por último. As colunas, o nome da origem, a ordem e o filtro de origem vêm de js/core/lancamentos_origem.js (LANC), o MESMO
+     que desenha a lista do Projetado em Realizado x Projetado: os dois relatórios ficam idênticos por construção. A origem sai da aba da planilha de onde a linha foi importada (item s:'P' = TOTVS / Protheus, s:'O' = Outras Fontes): nada é gravado a mais.
+     No alto, “Todas as origens · TOTVS · Outras Fontes” é só um FILTRO com a quantidade e a soma de cada origem (não separa a tabela). Quem clica na linha de uma origem (TOTVS / Outras Fontes) na tabela abre já filtrado nela, para a lista bater com o valor clicado;
+     nos demais casos abre com todas as origens: a soma é o valor em que a pessoa clicou. O total do alto é sempre o de todos os lançamentos do período/categoria, com ou sem filtro de origem. */
+  const LIMD = 1200; /* linhas desenhadas (eram 600 por origem: o mesmo espaço, agora numa tabela só) */
+  let DR = null; /* janela aberta: { k: categoria (null = todas), c: período, L: [todos os lançamentos, em ordem cronológica], o: origem mostrada 'T' (todas) | 'P' (TOTVS) | 'O' (Outras Fontes) } */
+  const drChave = () => 'fluxo-dr' + (DR.k == null ? 'c' : '');
   function drHtml() {
-    const { k, c, L, aba } = DR, n = L.P.length + L.O.length, ac = k == null, getters=aba=='P'?[x=>x.d,x=>x.f,x=>x.tp+' '+x.t,x=>x.h,...(ac?[x=>x.c]:[]),x=>x.v]:[x=>x.d,x=>x.f,x=>x.se,x=>x.rs,x=>x.h,...(ac?[x=>x.c]:[]),x=>x.v], A=window.ORDT?ORDT.order(L[aba],'fluxo-dr-'+aba,getters):L[aba],
-      tc = o => `<button type="button" role="tab" id="fx-dt-${o}" data-aba="${o}" aria-selected="${aba == o}" aria-controls="fx-drp" tabindex="${aba == o ? 0 : -1}" title="${ORI[o].d}" class="px-3 py-1.5 rounded-lg text-sm font-medium text-left border ${aba == o ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}" onclick="fluxo.dra('${o}')">${ORI[o].n}<span class="block text-[11px] font-normal ${aba == o ? 'text-white/85' : 'text-slate-500'}">${L[o].length} ${L[o].length == 1 ? 'lançamento' : 'lançamentos'} · ${f(drSoma(L[o]))}</span></button>`,
-      th = (t, r) => `<th class="px-2 py-1 ${r ? 'text-right' : 'text-left'}">${t}</th>`, td = (t, o = '') => `<td class="px-2 py-1 ${o}">${t}</td>`, tr = c2 => `<tr class="border-t border-slate-200 dark:border-slate-800">${c2}</tr>`,
-      lg = (t, r) => `<td class="px-2 py-1 max-w-[260px] truncate" title="${esc(t)}">${esc(t) || '—'}</td>`;
-    const cab = aba == 'P' ? th('Vencimento') + th('Fornecedor') + th('Título') + th('Histórico') + (ac ? th('Categoria') : '') + th('Valor', 1) : th('Data prevista') + th('Fornecedor') + th('Setor') + th('Responsável') + th('Status') + (ac ? th('Categoria') : '') + th('Valor', 1),
-      lin = x => tr(aba == 'P' ? td(br(x.d)) + lg(x.f) + td(esc((x.tp + ' ' + x.t).trim()) || '—') + lg(x.h) + (ac ? td(esc(x.c)) : '') + td(fn(x.v), 'text-right')
-        : td(br(x.d)) + lg(x.f) + td(esc(x.se) || '—') + td(esc(x.rs) || '—') + lg(x.h) + (ac ? td(esc(x.c)) : '') + td(fn(x.v), 'text-right')),
-      nc = (aba == 'P' ? 5 : 6) + (ac ? 1 : 0);
-    return `<h2 class="text-lg font-bold mb-1">${ac ? 'Todas as categorias' : esc(k)}</h2><p class="text-sm text-slate-500 mb-3">${esc(clb(c))} · ${br(c.a)} a ${br(c.b)} · ${n} lançamento(s) · total <b>${f(drSoma(L.P) + drSoma(L.O))}</b></p>
-    <div role="tablist" aria-label="Origem dos lançamentos" class="flex flex-wrap gap-2 mb-3" onkeydown="fluxo.drk(event)">${tc('P')}${tc('O')}</div>
-    <div id="fx-drp" role="tabpanel" aria-labelledby="fx-dt-${aba}"><div class="overflow-auto" style="max-height:50vh"><table class="w-full text-xs whitespace-nowrap" data-tab="dr${aba}" data-sort-key="fluxo-dr-${aba}"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${cab}</tr></thead>
-    <tbody>${A.slice(0, 600).map(lin).join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${nc}">Nenhum lançamento ${ORI[aba].v}${ac ? '' : ' em ' + esc(k)} neste período.</td></tr>`}</tbody></table></div>${A.length > 600 ? `<p class="text-xs text-slate-500 mt-1">Mostrando os 600 primeiros de ${A.length} lançamentos.</p>` : ''}</div>
+    const LANC = window.LANC, { k, c, L, o } = DR, ac = k == null, C = LANC.colunas({ esc, brd: br, fn, cat: ac }), R = LANC.resumo(L), F = LANC.filtra(L, o), A = window.ORDT ? ORDT.order(F, drChave(), C.map(x => x.g)) : F,
+      lin = x => `<tr class="border-t border-slate-200 dark:border-slate-800">${C.map(x2 => x2.h(x)).join('')}</tr>`;
+    return `<h2 class="text-lg font-bold mb-1">${ac ? 'Todas as categorias' : esc(k)}</h2><p class="text-sm text-slate-500 mb-3">${esc(clb(c))} · ${br(c.a)} a ${br(c.b)} · ${R.T.n} lançamento(s) · total <b>${f(R.T.s)}</b></p>
+    ${LANC.barra({ pre: 'fx-do', on: 'fluxo.dra', atual: o, res: R, fmt: f })}
+    <div id="fx-drp"><div class="overflow-auto" style="max-height:50vh"><table class="w-full text-xs whitespace-nowrap" data-tab="dr" data-sort-key="${drChave()}"><thead class="sticky top-0 bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${C.map(LANC.th).join('')}</tr></thead>
+    <tbody>${A.slice(0, LIMD).map(lin).join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">Nenhum lançamento${o == 'T' ? '' : ' ' + (o == 'P' ? LANC.ORIGEM.P : 'de ' + LANC.ORIGEM.O)}${ac ? '' : ' em ' + esc(k)} neste período.</td></tr>`}</tbody></table></div>
+    ${o != 'T' ? `<p class="text-xs text-slate-500 mt-1" id="fx-drf">Exibindo ${A.length} de ${R.T.n} lançamento(s) · ${esc(LANC.ORIGEM[o])} · soma <b>${f(R[o].s)}</b></p>` : ''}
+    ${A.length > LIMD ? `<p class="text-xs text-slate-500 mt-1">Mostrando os ${LIMD} primeiros de ${A.length} lançamentos.</p>` : ''}</div>
     <div class="flex justify-end mt-3"><button class="btn2" onclick="closeMd()">Fechar</button></div>`
   }
-  document.addEventListener('report-sort',e=>{if(e.detail?.key?.startsWith('fluxo-dr-')){const w=document.getElementById('fx-drw');if(w&&DR)w.innerHTML=drHtml()}});
+  document.addEventListener('report-sort',e=>{if(e.detail?.key?.startsWith('fluxo-dr')){const w=document.getElementById('fx-drw');if(w&&DR)w.innerHTML=drHtml()}});
   function dr(k, s, i) {
     if (!CUR || (i >= 0 && !CUR.cols[i])) return;
+    if (!window.LANC) { MSG = '⚠ Não abri os lançamentos: falta carregar o arquivo js/core/lancamentos_origem.js. Atualize a página (Ctrl+F5); se continuar, envie o site completo de novo.'; ERR = true; render(); return } /* página antiga em cache + arquivos novos */
     const c = i >= 0 ? CUR.cols[i] : { a: CUR.cols[0].a, b: CUR.cols[CUR.cols.length - 1].b, lb: 'Todo o período', sb: '' },
-      L = IT.filter(x => (k == null || x.c == k) && x.d >= c.a && x.d <= c.b).sort(drOrd), P = L.filter(x => x.s == 'P'), O = L.filter(x => x.s == 'O');
-    DR = { k, c, L: { P, O }, aba: s == 'O' || s == 'P' ? s : (P.length || !O.length ? 'P' : 'O') };
-    mo('<div id="fx-drw">' + drHtml() + '</div>'); const wd = document.getElementById('mdb'); if (wd) wd.style.maxWidth = k == null ? '80rem' : '66rem' /* todas as categorias tem a coluna Categoria: janela mais larga para o Valor não ficar escondido */
+      L = IT.filter(x => (k == null || x.c == k) && x.d >= c.a && x.d <= c.b).sort(window.LANC.ordem);
+    DR = { k, c, L, o: s == 'O' || s == 'P' ? s : 'T' };
+    mo('<div id="fx-drw">' + drHtml() + '</div>'); const wd = document.getElementById('mdb'); if (wd) wd.style.maxWidth = k == null ? '86rem' : '76rem' /* mais colunas que antes (Título, Setor, Responsável e Origem juntos): a janela é mais larga para o Valor e a Origem não ficarem escondidos */
   }
 
   /* ---------- Excel ---------- */
@@ -523,8 +526,7 @@
     sai(i) { if (!CUR || (i >= 0 && !CUR.cols[i])) return; FP = i < 0 ? null : CUR.cols[i].a; filtra(); dr(null, '', i) },
     gr(i) { if (!CUR || i == null || !CUR.cols[i]) return; if (FP == CUR.cols[i].a) { FP = null; filtra(); return } FP = CUR.cols[i].a; filtra(); dr(FC, '', i) },
     gc(k) { if (!CUR || k == null) return; if (FC == k) { FC = null; filtra(); return } FC = k; filtra(); dr(k, '', fpIdx(CUR)) },
-    dra(a) { const w = document.getElementById('fx-drw'); if (!DR || !w || (a != 'P' && a != 'O')) return; DR.aba = a; w.innerHTML = drHtml(); const b = document.getElementById('fx-dt-' + a); if (b) b.focus() }, /* troca de origem dentro da janela */
-    drk(e) { if (!DR) return; if (e.key == 'ArrowLeft' || e.key == 'Home') { e.preventDefault(); fluxo.dra('P') } else if (e.key == 'ArrowRight' || e.key == 'End') { e.preventDefault(); fluxo.dra('O') } },
+    dra(a) { const w = document.getElementById('fx-drw'); if (!DR || !w || (a != 'T' && a != 'P' && a != 'O')) return; DR.o = a; w.innerHTML = drHtml(); const b = document.getElementById('fx-do-' + a); if (b) b.focus() }, /* filtro de origem dentro da janela: T = todas · P = TOTVS · O = Outras Fontes */
     lim(w) { if (w != 'c') FP = null; if (w != 'p') FC = null; filtra() },
     drSel() { if (CUR) dr(FC, '', fpIdx(CUR)) },
     /* admin: saldo inicial DE UM MÊS (Investimento / Contamax) digitado no cartão. Mês sem lançamento começa com a divisão calculada (a sugestão em cinza), que só muda no campo digitado.

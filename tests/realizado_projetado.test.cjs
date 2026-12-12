@@ -44,7 +44,7 @@ test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depoi
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v81">/);
+  assert.match(h, /<meta name="csd-build" content="v82">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -71,7 +71,7 @@ test('CN/CP · segurança: o módulo não tem cliente do banco, chave, senha nem
 
 /* ---------- 2) dados fictícios: Programação (projetado) e Dashboard (realizado) ---------- */
 const MS = ['2026-09', '2026-10', '2026-11', '2026-12'], HOJE = '2026-12-08';
-/* projetado: lançamentos [fornecedor, título, tp, data, valor, categoria, histórico] (Protheus) e [fornecedor, setor, colaborador, data prevista, valor, categoria, status] (Outras Fontes). A ND de setembro está PREVISTA em setembro. */
+/* projetado: lançamentos [fornecedor, título, tp, data, valor, categoria, histórico] (Protheus) e [fornecedor, setor, colaborador, data prevista, valor, categoria, histórico = coluna I (HISTÓRICO; até a V81 STATUS)] (Outras Fontes). A ND de setembro está PREVISTA em setembro. */
 const PROT = [['FORN A', 'T1', 'NF', '2026-09-10', 100000.10, 'Folha e Benefícios', 'h'], ['FORN B', 'T2', 'NF', '2026-09-15', 30000.55, 'Seguros', 'h'], ['FORN C', 'T3', 'NF', '2026-09-20', 45000, 'Materiais/Peças/Ferramentas', 'h'],
   ['FORN A', 'T4', 'NF', '2026-10-10', 100000.10, 'Folha e Benefícios', 'h'], ['FORN B', 'T5', 'NF', '2026-10-15', 30000.55, 'Seguros', 'h'], ['FORN D', 'T6', 'NF', '2026-10-20', 20000, 'Locação de Imóveis', 'h'],
   ['FORN A', 'T7', 'NF', '2026-11-10', 100000.10, 'Folha e Benefícios', 'h'], ['FORN E', 'T8', 'NF', '2026-11-20', 60000, 'Serviços de Terceiros', 'h'],
@@ -113,13 +113,13 @@ const EXP = (() => {
 
 /* ---------- cargas em VM ---------- */
 function loadFluxo({ pub = PUB(), cliente = true, lerErro = false, carimbo = '2026-11-10T10:00:00Z' } = {}) {
-  const L = { ler: 0, stamp: 0 }, els = {}, view = { dataset: {}, classList: { contains: () => false, add() { }, remove() { } }, innerHTML: '' };
+  const L = { ler: 0, stamp: 0, mo: [] }, els = {}, view = { dataset: {}, classList: { contains: () => false, add() { }, remove() { } }, innerHTML: '' };
   const cli = { from: () => { const b = { select: () => b, eq: () => b, maybeSingle: async () => { L.stamp++; return { data: { atualizado_em: carimbo }, error: null } } }; return b } };
   const ctx = { window: {}, document: { querySelector: s => s == '[data-view="fluxo"]' ? view : null, documentElement: { classList: { contains: () => false } }, getElementById: id => els[id] || null, addEventListener() { }, hidden: false, activeElement: null },
     localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, setInterval() { }, setTimeout() { }, N, PERM: { tem: () => true }, CRT: { kpi: () => '', titulo: () => '' }, f: v => 'R$ ' + v, br: s => s, $: () => null,
-    Chart: Object.assign(function () { this.destroy = () => { } }, { defaults: { color: '#000' } }), FXLS: {}, saveAs: async () => { }, uLog() { }, mo() { }, closeMd() { }, dlg() { }, XLSX: {},
+    Chart: Object.assign(function () { this.destroy = () => { } }, { defaults: { color: '#000' } }), FXLS: {}, saveAs: async () => { }, uLog() { }, mo: h => { L.mo.push(h) }, closeMd() { }, dlg() { }, XLSX: {},
     BASE: { T: 'bases', ler: async () => { L.ler++; if (lerErro) throw new Error('sem permissão'); return pub ? { dados: dup(pub), arquivo: 'pub.xlsm', atualizado_em: carimbo } : null }, gravar: async () => { throw new Error('não deve gravar') }, cli: () => cliente ? cli : null, fdh: s => '10/11/2026 10:00' } };
-  vm.createContext(ctx); vm.runInContext(ler('js/modulos/fluxo_caixa.js'), ctx); return { fx: ctx.window.fluxo, L, ctx };
+  vm.createContext(ctx); vm.runInContext(ler('js/core/lancamentos_origem.js'), ctx); vm.runInContext(ler('js/modulos/fluxo_caixa.js'), ctx); return { fx: ctx.window.fluxo, L, ctx, view };
 }
 function loadDash({ dados = DADOS() } = {}) {
   const view = { style: {}, classList: { contains: () => false }, innerHTML: '', querySelector: () => null }, calls = { sets: 0 };
@@ -146,7 +146,7 @@ function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = 
     ...(hoje ? { Date: relogio(hoje) } : {}),
     mo: h => { modal.h = h; modal.n++ }, closeMd() { }, dlg: (t, x, fn) => { dl.t = t; dl.x = x; dl.fn = fn; dl.n++ },   /* a janela de lançamentos (pedido CT): mo() do usuarios.js */
     negado: m => neg.push(m && m.id), MODS: [{ id: 'dash' }, { id: 'rxp', nome: 'Realizado x Projetado', perm: 'rxp.ver' }] };
-  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
+  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/core/lancamentos_origem.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
   return { rxp: ctx.window.rxp, view, charts, neg, modal, dl, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
 }
 const relogio = d => class extends Date { constructor(...a) { if (a.length) super(...a); else super(d + 'T12:00:00') } static now() { return new Date(d + 'T12:00:00').getTime() } };
@@ -641,11 +641,13 @@ test('CT · V79 · Realizado: entradas = só do cliente (inclusive “Tecon Salv
   assert.equal(L('sai', -1).n, 11); assert.equal(L('sai', -1).soma, -r2(MS.reduce((t, m) => t + EXP.sai[m], 0))); assert.equal(L('ent', -1).n, 6); assert.equal(L('ent', -1).soma, r2(MS.reduce((t, m) => t + EXP.ent[m], 0)));
   assert.equal(L('sai', 0).L.R.map(x => x.c).includes('Folha e Benefícios'), true);
 });
-test('CT · V79 · Projetado: saídas em duas listas (Protheus e Outras fontes), por categoria e por mês; entradas = semanas de ⚙ Parâmetros; Total acumulado = os meses que a coluna soma', async () => {
-  const { rxp, P, D, M } = await modelo(), L = (k, i) => rxp._lanc(M, P, D, 'P', k, i), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome);
-  const s = L('sai', 0); assert.deepEqual(arr(s.abas), ['P', 'O']); assert.equal(s.L.P.length, 3); assert.equal(s.L.O.length, 1); assert.equal(s.soma, -187346.32); assert.deepEqual(arr(s.L.P.map(x => x.t)), ['T1', 'T2', 'T3'], 'ordenado pelo vencimento'); assert.ok(s.L.P.concat(s.L.O).every(x => x.v < 0), 'saídas negativas, como na célula');
-  assert.deepEqual(arr(s.L.O.map(x => x.f)), ['CONSORCIADA X']); assert.equal(s.L.O[0].c, 'Nota de Débito'); assert.equal(s.L.O[0].h, 'PREVISTO');
-  const fo = L(ci('Folha e Benefícios'), 3); assert.equal(fo.n, 1); assert.equal(fo.soma, -100000.1); assert.equal(fo.L.P[0].t, 'T9'); assert.equal(fo.L.O.length, 0, 'sem lançamento de Outras fontes nessa categoria: lista vazia, aba continua existindo');
+test('CT · V79 / CW · V82 · Projetado: saídas numa lista ÚNICA (TOTVS e Outras Fontes juntos, cada item com a sua origem), por categoria e por mês; entradas = semanas de ⚙ Parâmetros; Total acumulado = os meses que a coluna soma', async () => {
+  const { rxp, P, D, M } = await modelo(), L = (k, i) => rxp._lanc(M, P, D, 'P', k, i), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome), por = (x, o) => x.L.T.filter(y => y.s == o);
+  const s = L('sai', 0); assert.deepEqual(arr(s.abas), ['T']); assert.equal(s.L.T.length, 4, 'uma lista só, com os 4 lançamentos'); assert.equal(por(s, 'P').length, 3); assert.equal(por(s, 'O').length, 1); assert.equal(s.n, 4); assert.equal(s.soma, -187346.32);
+  assert.deepEqual(arr(s.L.T.map(x => x.d)), arr(s.L.T.map(x => x.d)).sort(), 'ordem cronológica na lista única'); assert.deepEqual(arr(por(s, 'P').map(x => x.t)), ['T1', 'T2', 'T3'], 'os da TOTVS seguem ordenados pelo vencimento'); assert.ok(s.L.T.every(x => x.v < 0), 'saídas negativas, como na célula');
+  assert.deepEqual(arr(por(s, 'O').map(x => x.f)), ['CONSORCIADA X']); assert.equal(por(s, 'O')[0].c, 'Nota de Débito'); assert.equal(por(s, 'O')[0].h, 'PREVISTO', 'o histórico (coluna I de Outras Fontes) chega no item como h');
+  assert.equal(r2(por(s, 'P').reduce((t, x) => t + x.v, 0)) + r2(por(s, 'O').reduce((t, x) => t + x.v, 0)), s.soma, 'TOTVS + Outras Fontes = o total: nada duplicado, nada de fora');
+  const fo = L(ci('Folha e Benefícios'), 3); assert.equal(fo.n, 1); assert.equal(fo.soma, -100000.1); assert.equal(fo.L.T[0].t, 'T9'); assert.equal(por(fo, 'O').length, 0, 'sem lançamento de Outras Fontes nessa categoria: só o da TOTVS');
   const e = L('ent', 0); assert.deepEqual(arr(e.abas), ['E']); assert.equal(e.n, 1, 'só as semanas com valor'); assert.deepEqual(dup(e.L.E[0]), { m: '2026-09', n: 4, a: '2026-09-22', b: '2026-09-30', v: ENT_P }); assert.equal(e.soma, ENT_P);
   const et = L('ent', -1); assert.equal(et.n, 4); assert.equal(et.soma, ENT_P * 4, 'o Total soma os meses com realizado'); const st = L('sai', -1); assert.equal(st.n, 11); assert.equal(st.soma, -r2(MS.reduce((t, m) => t + projSai(m), 0)));
   assert.equal(L('ini', 0), null); assert.equal(L('sal', 0), null); assert.equal(L('acc', 0), null, 'saldos não abrem'); assert.equal(L('c999', 0), null); assert.equal(L('sai', 9), null); assert.equal(L('sai', 1.5), null); assert.equal(rxp._lanc(M, P, D, 'X', 'sai', 0), null); assert.equal(rxp._lanc(null, P, D, 'P', 'sai', 0), null);
@@ -677,40 +679,46 @@ test('CT · V79 · tela: os valores de Entradas, Saídas e categorias (Projetado
   assert.match(tab, /data-dr="R" onclick="rxp\.dr\('R','sai',-1\)" title="Ver os lançamentos do realizado \(Dashboard\)"/);
   const sem = await abre({ saldos: null, hoje: '2026-10-20', d: { dados: { ...DADOS(), r: DADOS().r.filter(r => r[1] <= '2026-10-31') } } }); assert.ok(!sem.html().includes("rxp.dr('R','ent',2)") && !sem.html().includes("rxp.dr('R','sai',3)"), 'mês sem realizado (–) não tem botão');
 });
-test('CT · V79 · janela: Projetado (−) SAÍDAS abre com as abas Protheus e Outras fontes, categoria, total que confere com a tabela; trocar de aba, filtrar e ordenar', async () => {
-  const t = await abre(), lidas = t.B.ler; t.rxp.dr('P', 'sai', 0); const h = t.modal.h, linhas = x => (x.match(/<tr class="border-t/g) || []).length;
+test('CT · V79 / CW · V82 · janela: Projetado (−) SAÍDAS abre numa tabela única com a coluna Origem por último, categoria, total que confere com a tabela; filtro de origem, filtro de texto e ordenação', async () => {
+  const t = await abre(), lidas = t.B.ler; t.rxp.dr('P', 'sai', 0); const h = t.modal.h, linhas = x => (x.match(/<tr class="border-t/g) || []).length, cab = x => [...x.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m => m[1]);
   assert.equal(t.modal.n, 1); assert.match(h, /<h2 class="text-lg font-bold mb-1">\(−\) Saídas · Projetado<\/h2>/); assert.match(h, /set\/2026 · 4 lançamento\(s\) · total <b class="tabular-nums text-rose-600 dark:text-rose-400">-187\.346,32<\/b> <span class="text-emerald-600 dark:text-emerald-400">✔ confere com a tabela<\/span>/);
-  assert.match(h, /role="tablist"/); assert.match(h, /id="rxp-dt-P"[^>]*aria-selected="true"/); assert.match(h, /id="rxp-dt-O"[^>]*aria-selected="false"/); assert.match(h, /Protheus<span[^>]*>3 lançamento\(s\) · -175\.000,65/); assert.match(h, /Outras fontes<span[^>]*>1 lançamento\(s\) · -12\.345,67/);
-  for (const c of ['Vencimento', 'Fornecedor', 'Título', 'Histórico', 'Categoria', 'Valor (R$)']) assert.ok(h.includes('>' + c + '</th>'), c); assert.equal(linhas(h), 3, 'a aba Protheus abre primeiro'); assert.ok(h.includes('FORN A') && h.includes('NF T1') && h.includes('10/09/2026'));
-  assert.match(h, /data-sort-key="rxp-dr-Pc"/); assert.match(h, /id="rxp-drq"[^>]*oninput="rxp\.drq\(this\.value\)"/);
-  t.rxp.dra('O'); const o = t.els['rxp-drw'].innerHTML; assert.equal(linhas(o), 1); assert.ok(o.includes('CONSORCIADA X') && o.includes('PREVISTO') && o.includes('Nota de Débito') && o.includes('20/09/2026')); for (const c of ['Data prevista', 'Setor', 'Responsável', 'Status']) assert.ok(o.includes('>' + c + '</th>'), c);
-  assert.match(o, /id="rxp-dt-O"[^>]*aria-selected="true"/); t.rxp.dra('P'); t.rxp.drq('seguros'); const f = t.els['rxp-drc'].innerHTML; assert.equal(linhas(f), 1); assert.ok(f.includes('FORN B') && !f.includes('FORN A')); assert.match(f, /id="rxp-drf">Filtro: 1 de 3 lançamento\(s\) · soma <b class="tabular-nums">-30\.000,55<\/b>/);
+  assert.ok(!/role="tablist"|role="tab"|rxp-dt-|rxp-drp" role/.test(h), 'não há mais as duas abas: a tabela é uma só'); assert.deepEqual(cab(h), ['Data prevista', 'Fornecedor', 'Título', 'Setor', 'Responsável', 'Histórico', 'Categoria', 'Valor (R$)', 'Origem'], 'mesmas colunas da Programação; Origem é a última');
+  assert.match(h, /id="rxp-do-T"[^>]*aria-pressed="true"/); assert.match(h, /id="rxp-do-P"[^>]*aria-pressed="false"/); assert.match(h, /id="rxp-do-O"[^>]*aria-pressed="false"/);
+  assert.match(h, /Todas as origens<span[^>]*>4 lançamentos · -187\.346,32/); assert.match(h, /TOTVS<span[^>]*>3 lançamentos · -175\.000,65/); assert.match(h, /Outras Fontes<span[^>]*>1 lançamento · -12\.345,67/);
+  assert.equal(linhas(h), 4, 'os 4 lançamentos juntos'); assert.equal((h.match(/>TOTVS<\/span><\/td>/g) || []).length, 3); assert.equal((h.match(/>Outras Fontes<\/span><\/td>/g) || []).length, 1); assert.ok(h.includes('FORN A') && h.includes('NF T1') && h.includes('10/09/2026') && h.includes('CONSORCIADA X') && h.includes('PREVISTO') && h.includes('20/09/2026'));
+  assert.match(h, /data-sort-key="rxp-dr-Tc"/); assert.match(h, /id="rxp-drq"[^>]*oninput="rxp\.drq\(this\.value\)"/); assert.ok(!/id="rxp-drf"/.test(h), 'sem filtro: sem a nota de filtro');
+  t.rxp.dra('O'); const o = t.els['rxp-drw'].innerHTML; assert.equal(linhas(o), 1); assert.ok(o.includes('CONSORCIADA X') && o.includes('PREVISTO') && o.includes('Nota de Débito') && !o.includes('FORN A')); assert.match(o, /id="rxp-do-O"[^>]*aria-pressed="true"/);
+  assert.match(o, /id="rxp-drf">Filtro: 1 de 4 lançamento\(s\) · Outras Fontes · soma <b class="tabular-nums">-12\.345,67<\/b>/); assert.match(o, /total <b class="tabular-nums text-rose-600 dark:text-rose-400">-187\.346,32<\/b>/, 'o total do alto é sempre o de todas as origens');
+  t.rxp.dra('P'); assert.equal(linhas(t.els['rxp-drw'].innerHTML), 3); t.rxp.drq('seguros'); const f = t.els['rxp-drc'].innerHTML; assert.equal(linhas(f), 1); assert.ok(f.includes('FORN B') && !f.includes('FORN A')); assert.match(f, /id="rxp-drf">Filtro: 1 de 4 lançamento\(s\) · TOTVS · soma <b class="tabular-nums">-30\.000,55<\/b>/);
   t.rxp.drq('30.000,55'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1, 'filtra também pelo valor'); t.rxp.drq('zzzz'); assert.match(t.els['rxp-drc'].innerHTML, /Nenhum lançamento com esse texto\./); t.rxp.drq(''); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 3);
-  t.rxp.drq('seguros'); t.rxp.dra('O'); assert.equal(t.rxp._dr().q, '', 'trocar de aba limpa o filtro'); assert.equal(linhas(t.els['rxp-drw'].innerHTML), 1, 'a lista da outra aba aparece inteira'); t.rxp.dra('P');
-  t.rxp.dra('O'); t.rxp.drq('NOTA DE DEBITO'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1, 'o filtro ignora maiúsculas e acentos (campo e lista)'); t.rxp.drq('débito'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1); t.rxp.dra('P');
-  t.rxp.dra('X'); assert.ok(t.els['rxp-drw'].innerHTML.includes('id="rxp-dt-P"'), 'aba inexistente não muda nada'); assert.equal(t.B.ler, lidas, 'abrir a janela não consulta o banco: usa o que a tela já carregou'); assert.equal(t.modal.n, 1);
+  t.rxp.drq('seguros'); t.rxp.dra('O'); assert.equal(t.rxp._dr().q, 'seguros', 'trocar a origem mantém o filtro de texto (os dois valem juntos)'); assert.match(t.els['rxp-drw'].innerHTML, /Nenhum lançamento com esse texto\./); assert.ok(t.els['rxp-drw'].innerHTML.includes('value="seguros"'), 'o campo do filtro continua com o texto'); t.rxp.dra('T'); assert.equal(linhas(t.els['rxp-drw'].innerHTML), 1); t.rxp.drq('');
+  t.rxp.drq('NOTA DE DEBITO'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1, 'o filtro ignora maiúsculas e acentos (campo e lista)'); t.rxp.drq('débito'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1); t.rxp.drq('tOtVs'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 3, 'o texto da Origem também filtra'); t.rxp.drq('outras fontes'); assert.equal(linhas(t.els['rxp-drc'].innerHTML), 1); t.rxp.drq('');
+  t.rxp.dra('X'); assert.equal(t.rxp._dr().o, 'T', 'origem inexistente não muda nada'); assert.equal(t.B.ler, lidas, 'abrir a janela não consulta o banco: usa o que a tela já carregou'); assert.equal(t.modal.n, 1);
   t.rxp.dr('P', 'ini', 0); t.rxp.dr('R', 'sai', 99); assert.equal(t.modal.n, 1, 'célula que não abre não faz nada');
 });
-test('CT · V79 · janela: categoria única não repete a coluna Categoria; Realizado vem do Dashboard (sem abas) com cliente/fornecedor, título e conta; entradas projetadas listam as semanas', async () => {
+test('CT · V79 / CW · V82 · janela: categoria única não repete a coluna Categoria; Realizado vem do Dashboard (sem Origem: não é TOTVS nem Outras Fontes) com cliente/fornecedor, título e conta; entradas projetadas listam as semanas', async () => {
   const t = await abre(), M = t.rxp._modelo(), ci = nome => 'c' + M.cats.findIndex(c => c.k == nome);
-  t.rxp.dr('P', ci('Folha e Benefícios'), 0); const f = t.modal.h; assert.match(f, /<h2[^>]*>Folha e Benefícios · Projetado<\/h2>/); assert.ok(!f.includes('>Categoria</th>'), 'categoria única: sem a coluna Categoria'); assert.match(f, /Protheus<span[^>]*>1 lançamento\(s\)/); assert.match(f, /Outras fontes<span[^>]*>0 lançamento\(s\)/);
-  t.rxp.dr('R', 'sai', 3); const r = t.modal.h; assert.match(r, /<h2[^>]*>\(−\) Saídas · Realizado<\/h2>/); assert.ok(!/role="tablist"/.test(r), 'o realizado tem uma lista só'); assert.match(r, /dez\/2026 · 2 lançamento\(s\) · total <b class="tabular-nums text-rose-600 dark:text-rose-400">-62\.345,67<\/b> .*confere com a tabela/);
+  t.rxp.dr('P', ci('Folha e Benefícios'), 0); const f = t.modal.h; assert.match(f, /<h2[^>]*>Folha e Benefícios · Projetado<\/h2>/); assert.ok(!f.includes('>Categoria</th>'), 'categoria única: sem a coluna Categoria'); assert.ok(f.includes('>Origem</th>'), 'a Origem continua, por último'); assert.match(f, /TOTVS<span[^>]*>1 lançamento · /); assert.match(f, /Outras Fontes<span[^>]*>0 lançamentos · /);
+  t.rxp.dr('R', 'sai', 3); const r = t.modal.h; assert.match(r, /<h2[^>]*>\(−\) Saídas · Realizado<\/h2>/); assert.ok(!/role="tablist"|rxp-do-/.test(r), 'o realizado tem uma lista só e nenhum filtro de origem'); assert.ok(!r.includes('>Origem</th>'), 'o realizado vem do Dashboard: a origem TOTVS / Outras Fontes não se aplica'); assert.match(r, /dez\/2026 · 2 lançamento\(s\) · total <b class="tabular-nums text-rose-600 dark:text-rose-400">-62\.345,67<\/b> .*confere com a tabela/);
   for (const c of ['Data', 'Cliente / Fornecedor', 'Histórico', 'Título', 'Categoria', 'Conta', 'Valor (R$)']) assert.ok(r.includes('>' + c + '</th>'), c); assert.ok(r.includes('03/12/2026') && r.includes('Notas de Débito') && r.includes('CSD · 13010565') && r.includes('-12.345,67')); assert.match(r, /Realizado: lançamentos do Dashboard Financeiro — entradas de TECON SALVADOR S\/A/);
-  const nd = ci('Nota de Débito'); t.rxp.dr('P', nd, 0); assert.equal(t.rxp._dr().aba, 'O', 'Protheus vazio: abre direto em Outras fontes'); assert.match(t.modal.h, /id="rxp-dt-O"[^>]*aria-selected="true"/); t.rxp.dr('P', ci('Folha e Benefícios'), 0); assert.equal(t.rxp._dr().aba, 'P');
+  const nd = ci('Nota de Débito'); t.rxp.dr('P', nd, 0); assert.equal(t.rxp._dr().aba, 'T', 'categoria só com Outras Fontes: a mesma tabela única'); assert.equal(t.rxp._dr().o, 'T', 'abre com todas as origens'); assert.match(t.modal.h, /Outras Fontes<span[^>]*>1 lançamento · /); assert.match(t.modal.h, /TOTVS<span[^>]*>0 lançamentos · /); assert.equal((t.modal.h.match(/<tr class="border-t/g) || []).length, 1);
   t.rxp.dr('R', 'ent', -1); const e = t.modal.h; assert.match(e, /<h2[^>]*>\(\+\) Entradas · Realizado<\/h2>/); assert.match(e, /Total acumulado · set\/2026 a dez\/2026 · 6 lançamento\(s\) · total <b class="tabular-nums">2\.767\.000,00<\/b>/); assert.ok(!e.includes('>Categoria</th>') && e.includes('Tecon Salvador S.A.'));
-  t.rxp.dr('P', 'ent', 1); const p = t.modal.h; assert.match(p, /<h2[^>]*>\(\+\) Entradas · Projetado<\/h2>/); assert.ok(!/role="tablist"/.test(p)); for (const c of ['Mês', 'Semana', 'Período', 'Valor (R$)']) assert.ok(p.includes('>' + c + '</th>'), c); assert.ok(p.includes('Semana 4') && p.includes('22/10/2026 a 31/10/2026') && p.includes('900.000,00') && p.includes('⚙ Parâmetros'));
-  assert.equal(t.els.mdb.style.maxWidth, '44rem', 'janela estreita para as entradas projetadas'); t.rxp.dr('R', 'sai', 0); assert.equal(t.els.mdb.style.maxWidth, '80rem');
+  t.rxp.dr('P', 'ent', 1); const p = t.modal.h; assert.match(p, /<h2[^>]*>\(\+\) Entradas · Projetado<\/h2>/); assert.ok(!/role="tablist"|rxp-do-/.test(p)); for (const c of ['Mês', 'Semana', 'Período', 'Valor (R$)']) assert.ok(p.includes('>' + c + '</th>'), c); assert.ok(p.includes('Semana 4') && p.includes('22/10/2026 a 31/10/2026') && p.includes('900.000,00') && p.includes('⚙ Parâmetros'));
+  assert.equal(t.els.mdb.style.maxWidth, '44rem', 'janela estreita para as entradas projetadas'); t.rxp.dr('R', 'sai', 0); assert.equal(t.els.mdb.style.maxWidth, '80rem'); t.rxp.dr('P', 'sai', 0); assert.equal(t.els.mdb.style.maxWidth, '88rem', 'a lista do Projetado tem mais colunas: janela mais larga');
 });
-test('CT · V79 · janela: texto vindo da planilha/Dashboard é escapado (nada de HTML solto) e a lista é cortada em 600 linhas com aviso e o filtro para achar o resto', async () => {
-  const pub = PUB(); pub.P[1][0] = '<img src=x onerror=alert(1)>'; pub.P[1][6] = '"><script>x</script>'; for (let n = 0; n < 650; n++) pub.P.push(['FORN ' + n, 'X' + n, 'NF', '2026-09-' + String(1 + n % 28).padStart(2, '0'), 1, 'Seguros', 'h' + n]);
+test('CT · V79 / CW · V82 · janela: texto vindo da planilha/Dashboard é escapado (nada de HTML solto) e a lista é cortada em 1200 linhas com aviso e o filtro para achar o resto', async () => {
+  const pub = PUB(); pub.P[1][0] = '<img src=x onerror=alert(1)>'; pub.P[1][6] = '"><script>x</script>'; for (let n = 0; n < 1250; n++) pub.P.push(['FORN ' + n, 'X' + n, 'NF', '2026-09-' + String(1 + n % 28).padStart(2, '0'), 1, 'Seguros', 'h' + n]);
+  pub.O[0][6] = '<b onmouseover=x>hist</b>';
   const t = await abre({ f: { pub } }), M = t.rxp._modelo(), seg = 'c' + M.cats.findIndex(c => c.k == 'Seguros'); t.rxp.dr('P', seg, 0); const h = t.modal.h;
   assert.ok(!h.includes('<img src=x') && !h.includes('<script>x'), 'sem HTML solto'); assert.ok(h.includes('&lt;img src=x onerror=alert(1)&gt;')); assert.ok(h.includes('&quot;&gt;&lt;script&gt;x&lt;/script&gt;'));
-  assert.equal((h.match(/<tr class="border-t/g) || []).length, 600); assert.match(h, /Mostrando os 600 primeiros de 651 lançamentos: use o filtro/); assert.match(h, /651 lançamento\(s\) · total/);
-  t.rxp.drq('forn 649'); const f = t.els['rxp-drc'].innerHTML; assert.equal((f.match(/<tr class="border-t/g) || []).length, 1); assert.ok(!/Mostrando os 600/.test(f)); assert.match(f, /Filtro: 1 de 651/);
+  assert.equal((h.match(/<tr class="border-t/g) || []).length, 1200); assert.match(h, /Mostrando os 1200 primeiros de 1251 lançamentos: use o filtro/); assert.match(h, /1251 lançamento\(s\) · total/);
+  t.rxp.drq('forn 1249'); const f = t.els['rxp-drc'].innerHTML; assert.equal((f.match(/<tr class="border-t/g) || []).length, 1); assert.ok(!/Mostrando os 1200/.test(f)); assert.match(f, /Filtro: 1 de 1251/);
+  t.rxp.drq(''); t.rxp.dr('P', 'sai', 0); assert.ok(!t.modal.h.includes('<b onmouseover=x>'), 'o histórico de Outras Fontes também é escapado'); assert.ok(t.modal.h.includes('&lt;b onmouseover=x&gt;hist&lt;/b&gt;'));
 });
-test('CT · V79 · teclado e acessibilidade: abas com role=tab e setas; botões dos valores com aria-label; nada de onclick com texto vindo dos dados', async () => {
-  const t = await abre(); t.rxp.dr('P', 'sai', 0); const h = t.modal.h; assert.match(h, /role="tablist"[^>]*onkeydown="rxp\.drk\(event\)"/); assert.match(h, /role="tab" id="rxp-dt-P"[^>]*aria-controls="rxp-drp"[^>]*tabindex="0"/); assert.match(h, /id="rxp-dt-O"[^>]*tabindex="-1"/); assert.match(h, /role="tabpanel" aria-labelledby="rxp-dt-P"/);
-  let ev = { key: 'ArrowRight', preventDefault() { this.p = 1 } }; t.rxp.drk(ev); assert.ok(ev.p); assert.equal(t.rxp._dr().aba, 'O'); ev = { key: 'ArrowLeft', preventDefault() { } }; t.rxp.drk(ev); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'End', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'O'); t.rxp.drk({ key: 'Home', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P'); t.rxp.drk({ key: 'x', preventDefault() { } }); assert.equal(t.rxp._dr().aba, 'P');
+test('CT · V79 / CW · V82 · teclado e acessibilidade: o filtro de origem é um grupo de botões com aria-pressed (Tab e Enter/Espaço); botões dos valores com aria-label; nada de onclick com texto vindo dos dados', async () => {
+  const t = await abre(); t.rxp.dr('P', 'sai', 0); const h = t.modal.h; assert.match(h, /role="group" aria-label="Filtrar pela origem do lançamento"/); for (const k of ['T', 'P', 'O']) assert.match(h, new RegExp('<button type="button" id="rxp-do-' + k + '" data-origem="' + k + '" aria-pressed="(true|false)"[^>]*onclick="rxp\\.dra\\(\'' + k + '\'\\)"'));
+  assert.ok(!/onkeydown|role="tab"|tabpanel/.test(h), 'sem tablist: nada de setas nem tabpanel');
+  t.rxp.dra('O'); assert.equal(t.rxp._dr().o, 'O'); t.rxp.dra('P'); assert.equal(t.rxp._dr().o, 'P'); t.rxp.dra('T'); assert.equal(t.rxp._dr().o, 'T'); assert.equal(typeof t.rxp.drk, 'undefined', 'o handler das setas entre abas saiu junto com as abas');
   const src = ler('js/modulos/realizado_projetado.js'); const on = [...src.matchAll(/onclick="rxp\.dr\([^"]*"/g)].map(m => m[0]); assert.ok(on.length >= 1 && on.every(x => /^onclick="rxp\.dr\('\$\{w\}','\$\{o\.dk\}',\$\{o\.i\}\)"$/.test(x)), 'o clique só leva w, k e i (valores montados pelo módulo)');
 });
 
@@ -732,7 +740,7 @@ test('CU · V80 · Excel: os dois gráficos nativos levam o valor sobre as colun
   assert.match(cod, /const LSX = 1000;/); assert.match(cod, /sr\('Realizado', 3, c\.blue\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Projetado', 4, '7B8794'\), \{ labels: true, lsz: LSX \}\)/, 'saldo: valor nas duas séries');
   assert.match(cod, /sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true, lsz: LSX \}\)/); assert.equal((cod.match(/lsz: LSX/g) || []).length, 4);
   assert.match(cod, /LSZ = 13;/); assert.ok(!/size: 10, weight/.test(cod), 'sem a fonte antiga de 10 px nos rótulos');
-  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=20261209-d[a-z]"/);
+  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=20261212-d[a-z]"/);
 });
 
 /* ---------- 11) pedido CV · V81: período PRÓPRIO do relatório (padrão a partir de out) e botão do administrador para defini-lo para todos ---------- */
@@ -823,6 +831,31 @@ test('CV · V81 · código: o relatório não segue mais o período da Programa�
   const cod = ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(ler('js/modulos/realizado_projetado.js'), /const PADRAO_INI = '2026-10', PADRAO_N = 4;/); assert.ok(!/\bp\.pub\b|\bP\.padrao\b|\bp\.padrao\b/.test(cod), 'sem o período publicado nem o padrão da Programação');
   assert.match(cod, /const LS = 'csd_rxp_v1', LSV = 2;/); assert.match(cod, /rxp_saldos\.per|\bper: nova\b/); assert.ok(/PERM\.admin \|\| SALVANDO/.test(cod), 'gravaPer confere o administrador');
-  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('?v=20261209-db"'), f); assert.equal((idx.match(/\?v=20261209-db"/g) || []).length, 5);
+  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('?v=20261212-dc"'), f); assert.equal((idx.match(/\?v=20261212-dc"/g) || []).length, 7, 'V82: os 5 de sempre + fluxo_modelo.js + lancamentos_origem.js');
   assert.match(ler('supabase/rxp-saldos.sql'), /per: \{ de, ate, em \}|rxp_saldos/);
+});
+
+/* ---------- pedido CW · V82 · os dois relatórios com a MESMA consolidação ---------- */
+const tabLinhas = h => [...h.matchAll(/<tr class="border-t[^>]*>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, ''))), tabCab = h => [...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m => m[1]);
+test('CW (8) · Realizado x Projetado e Programação consolidam do mesmo jeito: mesmas colunas (Origem por último), mesmas linhas, mesma ordem e o mesmo total (aqui com o sinal da célula) — mês a mês e no Total acumulado', async () => {
+  const F = loadFluxo(); await F.fx.rxp(); F.fx.show(); const t = await abre(), semSinal = c => c.map((x, k) => k == 7 ? x.replace('-', '') : x), dd = c => c.map((x, k) => k == 0 ? x.split('-').reverse().join('/') : x);   /* o br() do ambiente de teste da Programação devolve a data ISO; no site é dd/mm/aaaa */
+  for (const i of [0, 1, 2, 3, -1]) {
+    F.fx.sai(i); const hp = F.L.mo.at(-1); t.rxp.dr('P', 'sai', i); const hr = t.modal.h;
+    assert.deepEqual(arr(tabCab(hr)), arr(tabCab(hp)), 'mesmas colunas (coluna ' + i + ')'); assert.equal(tabCab(hr).at(-1), 'Origem');
+    const a = tabLinhas(hp).map(dd), b = tabLinhas(hr); assert.ok(a.length > 0, 'há lançamentos'); assert.deepEqual(b.map(semSinal), a, 'mesmas linhas, na mesma ordem (coluna ' + i + ')');
+    const tp = /total <b>R\$ ([\d.,]+)<\/b>/.exec(hp)[1], tr = /total <b class="tabular-nums[^"]*">-?([\d.,]+)<\/b>/.exec(hr)[1]; assert.equal(r2(parseFloat(tr.replace(/\./g, '').replace(',', '.'))), r2(parseFloat(tp)), 'mesmo total (coluna ' + i + ')');
+    assert.equal((hr.match(/>TOTVS<\/span>/g) || []).length, a.filter(c => c.at(-1) == 'TOTVS').length); assert.equal((hr.match(/>Outras Fontes<\/span>/g) || []).length, a.filter(c => c.at(-1) == 'Outras Fontes').length);
+  }
+});
+test('CW (8) · a ORIGEM não decide o que é realizado ou projetado: a ND de setembro (Outras Fontes) é PROJETADA em setembro e a mesma ND PAGA em dezembro é REALIZADA em dezembro (vem do Dashboard, sem origem TOTVS/Outras Fontes); projetado = TOTVS + Outras Fontes, sem dedupe', async () => {
+  const t = await abre(), M = t.rxp._modelo(), nd = 'c' + M.cats.findIndex(c => c.k == 'Nota de Débito');
+  t.rxp.dr('P', nd, 0); const hp = t.modal.h; assert.ok(hp.includes('CONSORCIADA X') && hp.includes('>Outras Fontes</span>') && hp.includes('-12.345,67'), 'projetada em setembro, origem Outras Fontes'); assert.match(hp, /Todas as origens<span[^>]*>1 lançamento · -12\.345,67/);
+  const ndr = 'c' + M.cats.findIndex(c => c.k == 'Nota de Débito'); t.rxp.dr('R', ndr, 3); const hr = t.modal.h; assert.ok(hr.includes('12.345,67') && hr.includes('03/12/2026') && !hr.includes('>Origem</th>') && !/rxp-do-/.test(hr), 'realizada em dezembro: lançamento do Dashboard, sem origem de Programação');
+  t.rxp.dr('R', ndr, 0); assert.equal(t.modal.h, hr, 'setembro não tem a ND realizada: nada abre (a janela anterior fica)');
+});
+test('CW (3)(5) · Projetado: Outras Fontes e TOTVS com o mesmo fornecedor, data e valor são DUAS linhas (nada deduplica entre origens) e a soma continua igual à célula da tabela', async () => {
+  const pub = PUB(); pub.O.push(['FORN A', 'SETOR', 'COLAB', '2026-09-10', 100000.10, 'Folha e Benefícios', 'igual ao da TOTVS']);
+  const t = await abre({ f: { pub } }), M = t.rxp._modelo(), fo = 'c' + M.cats.findIndex(c => c.k == 'Folha e Benefícios');
+  t.rxp.dr('P', fo, 0); const h = t.modal.h, ls = tabLinhas(h); assert.equal(ls.length, 2); assert.deepEqual(ls.map(c => c.at(-1)).sort(), ['Outras Fontes', 'TOTVS']); assert.ok(ls.every(c => c[1] == 'FORN A' && c[0] == '10/09/2026' && c[5] != ''));
+  assert.match(h, /✔ confere com a tabela/, 'a soma das duas bate com a célula do Projetado (que sempre somou as duas)'); assert.match(h, /total <b class="tabular-nums[^"]*">-200\.000,20<\/b>/);
 });
