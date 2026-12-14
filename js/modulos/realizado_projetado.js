@@ -16,6 +16,14 @@
    e só vale quando as duas foram digitadas). SALDO INICIAL do mês = fechamento do mês anterior (o 1º mês do período usa o “mês anterior ao período”, também digitado). Os valores ficam só no banco (public.bases · chave
    'rxp_saldos'; supabase/rxp-saldos.sql): leitura para quem tem rxp.ver, gravação só do administrador (RLS); nada vai para o código nem para o GitHub. Entradas e saídas vêm do Dashboard e NÃO mexem no saldo: o SALDO DO
    PERÍODO do realizado é entradas − saídas desse filtro, então inicial + período pode diferir do acumulado (a diferença é o que o banco movimentou fora do filtro: rendimentos, transferências, outras contas).
+   SÓ O SALDO INICIAL (pedido CX · V83): o administrador pode escolher, no quadro “Saldo bancário real”, digitar SÓ o saldo inicial de um mês (ex.: out/2026 = o saldo de banco no fim de set/2026, nas duas contas) em vez do fechamento de cada mês.
+   Nesse modo o saldo realizado VARIA pelo SALDO ACUMULADO, como na Programação: SALDO ACUMULADO do mês = SALDO INICIAL + SALDO DO PERÍODO (entradas − saídas do realizado) e o SALDO INICIAL do mês seguinte = SALDO ACUMULADO do mês anterior,
+   até o último mês com realizado; o gráfico “Saldo de Caixa Acumulado” e o Total acumulado acompanham. Vale para todos os usuários e fica em rxp_saldos.modo / rxp_saldos.iniM (mesmo registro; sem SQL novo). O saldo inicial digitado é o saldo
+   de banco de fechamento do mês anterior ao escolhido, guardado onde os fechamentos já ficavam (rxp_saldos.s). O saldo calculado NÃO enxerga o que o banco movimentou fora do filtro do realizado (rendimentos, transferências, outras contas).
+   SALDO DO DASHBOARD (pedido CY · V84): terceira opção do quadro “Saldo bancário real” (rxp_saldos.modo = 'dash'; mesmo registro, sem SQL novo): NADA a digitar. O saldo realizado de cada mês é o saldo do Dashboard Financeiro —
+   aba Saldos, coluna “= CAIXA TOTAL” (conta corrente + Contamax + Aplicado em CDB e Compromissada; pedido CZ · V85, na V84 era o “= SALDO EM C/C”), de cada conta de REAL.contas, ao fim do mês (window.dash.rxp().saldos; soma de TUDO o que passou pela conta, não só o filtro do realizado) — e só vale com as duas contas.
+   SALDO ACUMULADO do mês = o saldo do fim do próprio mês; SALDO INICIAL = o do fim do mês anterior (o do 1º mês do período também; o do 1º mês da base é 0, como no Dashboard); no mês em andamento vai até a última data da base.
+   Os saldos digitados nas outras opções ficam guardados e, no quadro do administrador, aparecem ao lado só para conferir (Digitado × Dashboard × Diferença). Entradas, saídas e Var. % não mudam.
    MÊS FECHADO = já terminou e a base do Dashboard o cobre inteiro; o mês corrente (ou o último da base) é “parcial” (o administrador pode digitar o saldo de hoje nele, ou deixar em branco).
    TOTAL ACUMULADO = soma dos meses COM realizado (projetado dos mesmos meses, para comparar o que é comparável); sem nenhum mês realizado, o projetado do período inteiro. No saldo, é o do último mês com saldo digitado.
    Gráficos: Chart.js (Saldo de Caixa Acumulado e Saídas Mensal), sem linhas de grade nem de borda de fundo e sem a linha “Hoje” (pedido CQ · V76). Tabela: cabeçalho, 1ª coluna e rolagem fixos; ordenação pelos botões de js/core/tabelas_ordenacao.js (só as categorias; os saldos ficam no lugar).
@@ -44,7 +52,13 @@
      cliente = nome do cliente cujas ENTRADAS valem (comparado sem acento, maiúsculas e pontuação, como o quadro de entradas do Dashboard).
      contas  = contas cujas SAÍDAS DE FORNECEDORES (aba Saída · Fornecedores) valem: c = código da conta no Dashboard (só os dígitos contam), n = nome para exibir. Para mudar, edite aqui. */
   const REAL = { cliente: 'TECON SALVADOR S/A', contas: [{ c: '13010565', n: 'Principal' }, { c: '13010584', n: 'Beop' }] };
-  const realCurto = base => 'Realizado: Dashboard (entradas de ' + REAL.cliente + '; saídas da aba Saída · Fornecedores, contas ' + contasTxt() + '; base até ' + (base ? base.slice(8, 10) + '/' + base.slice(5, 7) + '/' + base.slice(0, 4) : '–') + ') · Saldo realizado: saldo bancário digitado (contas ' + contasTxt() + ')';
+  const realCurto = (base, m) => { const pre = 'Realizado: Dashboard (entradas de ' + REAL.cliente + '; saídas da aba Saída · Fornecedores, contas ' + contasTxt() + '; base até ' + (base ? base.slice(8, 10) + '/' + base.slice(5, 7) + '/' + base.slice(0, 4) : '–') + ')';
+    const md = m && m.saldos && m.saldos.modo;
+    return md == 'ini' ? pre + ' · Saldo realizado: ' + calcTxt(m) : md == 'dash' ? pre + ' · Saldo realizado: ' + dashTxt() : pre + ' · Saldo realizado: saldo bancário digitado (contas ' + contasTxt() + ')' };
+  /* pedido CX · V83: no modo “só o saldo inicial” o saldo realizado é calculado — de onde ele vem, em uma frase */
+  const calcTxt = m => 'calculado a partir do saldo inicial de ' + PER.lb(m.saldos.iniM) + ' (saldo bancário digitado, contas ' + contasTxt() + ') + entradas − saídas de cada mês';
+  /* pedido CY · V84: no modo “Saldo do Dashboard” o saldo realizado é o da aba Saldos do Dashboard (= CAIXA TOTAL), de cada conta, ao fim de cada mês — de onde ele vem, em uma frase */
+  const dashTxt = () => 'saldo do Dashboard Financeiro (aba Saldos · = CAIXA TOTAL, contas ' + contasTxt() + ') ao fim de cada mês';
   /* avisos do filtro em texto simples (Excel e PDF) */
   const filtroTxt = () => { const fo = D && D.fonte, A = []; if (fo && !D.vazio) { if (!fo.nEnt) A.push('Sem entradas de ' + REAL.cliente + ' na base do Dashboard'); (fo.contas || []).filter(x => !x.achou).forEach(x => A.push('Sem lançamentos da conta ' + x.c + ' na base do Dashboard (as saídas dela não entram)')) } return A };
   const contasTxt = () => REAL.contas.map(x => x.n + ' ' + x.c).join(' e '), realTxt = () => 'entradas de ' + REAL.cliente + ' · saídas da aba Saída · Fornecedores (contas ' + contasTxt() + ')';
@@ -74,6 +88,7 @@
     cmp = v => { const a = Math.abs(v), s = v < 0 ? '-' : ''; return a >= 1e6 ? s + (a / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi' : a >= 1e3 ? s + Math.round(a / 1e3).toLocaleString('pt-BR') + ' mil' : s + Math.round(a) },
     soma = (a, idx) => r2(idx.reduce((t, i) => t + (+a[i] || 0), 0)),
     kPer = p => p.de + '|' + p.ate + '|' + (p.em || ''),
+    proxMes = m => { let y = +m.slice(0, 4), mo = +m.slice(5, 7) + 1; if (mo > 12) { y++; mo = 1 } return y + '-' + pad(mo) },
     mesAnt = m => { let y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1; if (mo < 1) { y--; mo = 12 } return y + '-' + pad(mo) },
     /* valor digitado em reais (aceita 1.234,56 · 1234,56 · 1234.56 · -1.234,56 · (1.234,56)); NaN se não der para ler */
     num = v => { if (typeof v == 'number') return v; let t = String(v == null ? '' : v).trim(); if (!t) return NaN; const n = /^\(.*\)$/.test(t) || /^-/.test(t);
@@ -118,9 +133,24 @@
       return { v: ok.length == cod.length ? r2(ok.reduce((a, b) => a + b, 0)) : null, falta: cod.filter((c, i) => vs[i] == null), algum: ok.length > 0, por: Object.fromEntries(cod.map((c, i) => [c, vs[i]])) };
     })());
     const ant = mesAnt(ms[0]);
+    /* SALDO DO DASHBOARD (pedido CY · V84): o.modo == 'dash' → o saldo de um mês NÃO é digitado nem calculado por entradas − saídas: é o D.saldos do Dashboard (= CAIXA TOTAL da aba Saldos: conta corrente + Contamax + Aplicado,
+       de cada conta, ao fim do mês, somando TUDO o que passou pela conta). SALDO ACUMULADO do mês = o saldo do fim do próprio mês; SALDO INICIAL = o do fim do mês anterior (o do 1º mês da base é 0, como no Dashboard).
+       Só vale com as duas contas (como o digitado). Os valores digitados não entram na conta: ficam só para conferir. DSm vem sempre do Dashboard (o quadro do administrador mostra a prévia mesmo antes de salvar o modo). */
+    const modoDash = o.modo == 'dash', DSm = (D && D.saldos) || {}, DK = Object.keys(DSm).sort(), FD = {};
+    const fd = m => FD[m] || (FD[m] = (() => {
+      const s = DSm[m] || {}, vs = cod.map(c => typeof s[c] == 'number' && isFinite(s[c]) ? s[c] : null), ok = vs.filter(v => v != null);
+      return { v: ok.length == cod.length ? r2(ok.reduce((a, b) => a + b, 0)) : null, falta: cod.filter((c, i) => vs[i] == null), algum: ok.length > 0, por: Object.fromEntries(cod.map((c, i) => [c, vs[i]])) };
+    })());
+    const abre = m => DK.length > 0 && m == mesAnt(DK[0]) && !DSm[m];   /* o mês anterior ao 1º mês da base: saldo 0 (a base começa com as contas abertas) */
+    const iniD = m => { const p = mesAnt(m); return DSm[p] ? fd(p).v : abre(p) ? 0 : null };
+    /* SÓ O SALDO INICIAL (pedido CX · V83): o.modo == 'ini' → o saldo de um mês NÃO é digitado, é encadeado a partir do saldo inicial de o.iniM (o fechamento do mês anterior a ele, digitado nas duas contas):
+       SALDO ACUMULADO do mês = SALDO INICIAL + SALDO DO PERÍODO (entradas − saídas, as mesmas da tabela) e o SALDO INICIAL do mês seguinte = SALDO ACUMULADO do mês anterior. Para no primeiro mês sem realizado
+       (a partir dele, tudo “–”); meses antes do mês do saldo inicial ficam sem saldo. Sem o saldo inicial (ou com só uma conta digitada), nenhum mês tem saldo. */
+    const modoIni = o.modo == 'ini', am = modoIni ? (/^\d{4}-(0[1-9]|1[0-2])$/.test(o.iniM || '') ? o.iniM : ms[0]) : '', amAnt = modoIni ? mesAnt(am) : '', iniV = modoIni ? fs(amAnt).v : null, CAD = {};
+    if (modoIni) { let ini = iniV; for (let m = am; m <= ms[n - 1]; m = proxMes(m)) { const d = dm[m]; if (ini == null || !d) { CAD[m] = { ini: d ? ini : null, acc: null }; ini = null; continue } const acc = r2(ini + r2(d.ent - d.sai)); CAD[m] = { ini, acc }; ini = acc } }
     const mes = ms.map((m, i) => {
-      const d = dm[m] || null, tem = !!d, fechado = tem && base >= fimMes(m) && hoje > fimMes(m), acc = fs(m).v;
-      return { m, lb: PER.lb(m), tem, fechado, parcial: tem && !fechado, ent: tem ? d.ent : null, sai: tem ? d.sai : null, acc, ini: tem || acc != null ? fs(mesAnt(m)).v : null };
+      const d = dm[m] || null, tem = !!d, fechado = tem && base >= fimMes(m) && hoje > fimMes(m), acc = modoIni ? (CAD[m] ? CAD[m].acc : null) : modoDash ? fd(m).v : fs(m).v;
+      return { m, lb: PER.lb(m), tem, fechado, parcial: tem && !fechado, ent: tem ? d.ent : null, sai: tem ? d.sai : null, acc, ini: modoIni ? (tem && CAD[m] ? CAD[m].ini : null) : tem || acc != null ? (modoDash ? iniD(m) : fs(mesAnt(m)).v) : null };
     });
     const W = mes.map((x, i) => x.tem ? i : -1).filter(i => i >= 0), jw = W.length ? W[W.length - 1] : -1, TI = W.length ? W : ms.map((_, i) => i);
     const WA = mes.map((x, i) => x.acc != null ? i : -1).filter(i => i >= 0), ja = WA.length ? WA[WA.length - 1] : -1;
@@ -165,17 +195,23 @@
       entP: lin.ent.P, entR: lin.ent.R, saiP: lin.sai.P.map(ng), saiR: lin.sai.R.map(v => v == null ? null : ng(v))
     };
     /* saldos bancários digitados: o que a tela, o Excel e os avisos precisam (ant = mês anterior ao período; dig = valores por conta e total de cada mês mostrado) */
-    const dig = {}; [ant].concat(ms).forEach(m => { const q = fs(m); dig[m] = { ...q.por, tot: q.v } });
-    const saldos = { ant, cod, dig, algum: fs(ant).algum || ms.some(m => fs(m).algum), antV: fs(ant).v,
-      falta: mes.filter(x => x.fechado && x.acc == null).map(x => ({ m: x.m, lb: x.lb, falta: fs(x.m).falta, algum: fs(x.m).algum })),
-      antFalta: fs(ant).falta, antPrecisa: (mes[0].tem || mes[0].acc != null) && fs(ant).v == null };
-    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, G, semParD, semSaldoIni, saldos, hoje, base, jw, ja };
+    const dig = {}; [ant].concat(ms, modoIni ? [amAnt] : []).forEach(m => { const q = fs(m); dig[m] = { ...q.por, tot: q.v } });
+    /* pedido CY · V84: dd = o saldo do Dashboard por conta e total de cada mês mostrado (e do mês anterior ao período): a prévia do quadro do administrador e a conferência com o digitado */
+    const dd = {}; [ant].concat(ms).forEach(m => { const q = fd(m); dd[m] = abre(m) ? { ...Object.fromEntries(cod.map(c => [c, 0])), tot: 0, abertura: true } : { ...q.por, tot: q.v } });
+    const saldos = { ant, cod, dig, dd, modo: modoIni ? 'ini' : modoDash ? 'dash' : 'mes', algum: modoIni ? fs(amAnt).algum : modoDash ? [ant].concat(ms).some(m => fd(m).algum) : fs(ant).algum || ms.some(m => fs(m).algum), antV: fs(ant).v,
+      falta: modoIni ? [] : modoDash ? mes.filter(x => x.fechado && x.acc == null).map(x => ({ m: x.m, lb: x.lb, falta: fd(x.m).falta, algum: fd(x.m).algum })) : mes.filter(x => x.fechado && x.acc == null).map(x => ({ m: x.m, lb: x.lb, falta: fs(x.m).falta, algum: fs(x.m).algum })),
+      antFalta: fs(ant).falta, antPrecisa: !modoIni && !modoDash && (mes[0].tem || mes[0].acc != null) && fs(ant).v == null,
+      /* modo “só o saldo inicial”: iniM = mês do saldo inicial, iniAnt = mês do fechamento digitado, iniV = o total digitado (null = falta alguma conta), iniFalta = contas sem valor, antes = meses do período antes do iniM (sem saldo) */
+      iniM: am, iniAnt: amAnt, iniV, iniFalta: modoIni ? fs(amAnt).falta : [], antes: modoIni ? ms.filter(m => m < am) : [] };
+    return { ms, n, mes, cats, lin, T: { W, TI, parcialAte: hasW ? ms[jw] : null }, G, semParD, semSaldoIni, saldos, modo: saldos.modo, hoje, base, jw, ja };
   }
 
   /* ---------- estado ---------- */
   let S = { de: '', ate: '', pub: '' }, P = null, D = null, M = null, ERR = '', SEM = null, LOAD = false, OPEN = true, CH = {}, STAMP = '', PUBLICADO = false;
   /* saldo bancário digitado: SD = o que está gravado ({ s: { 'AAAA-MM': { conta: valor } }, em, ok }); DRAFT = o que o administrador digitou e ainda não salvou (id do campo → texto); SDMSG = recado do quadro; SDOPEN = quadro aberto (null = decide sozinho) */
-  let SD = { s: {}, per: null, em: '', ok: true, erro: '' }, DRAFT = {}, SDMSG = null, SDOPEN = null, SALVANDO = false, PERMSG = null;
+  let SD = { s: {}, per: null, modo: 'mes', iniM: '', em: '', ok: true, erro: '' }, DRAFT = {}, SDMSG = null, SDOPEN = null, SALVANDO = false, PERMSG = null;
+  /* pedido CX · V83: o que o administrador escolheu no quadro e ainda não salvou — modo (null = o gravado) e mês do saldo inicial (null = o gravado ou o início do período padrão) */
+  let MODO_D = null, INIM_D = null;
   try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.v === LSV) Object.assign(S, { de: o.de || '', ate: o.ate || '', pub: o.pub || '' }) } catch (e) { }
   const salva = () => { try { localStorage.setItem(LS, JSON.stringify({ v: LSV, de: S.de, ate: S.ate, pub: S.pub })) } catch (e) { } };
   const visivel = () => !VIEW.classList.contains('hidden');
@@ -190,14 +226,19 @@
   }
   /* período definido pelo administrador (rxp_saldos.per): só AAAA-MM válidos, De não depois de Até */
   const limpaPer = p => p && typeof p == 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.de) && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.ate) && p.de <= p.ate ? { de: p.de, ate: p.ate, em: typeof p.em == 'string' ? p.em : '' } : null;
+  /* pedido CX · V83: modo de lançar o saldo — 'mes' (o fechamento de cada mês; o que vale quando nada foi gravado) ou 'ini' (só o saldo inicial de iniM, AAAA-MM) ·
+     pedido CY · V84: ou 'dash' (o saldo vem do Dashboard, aba Saldos · = CAIXA TOTAL; nada a digitar) */
+  const limpaModo = d => d && d.modo === 'ini' ? { modo: 'ini', iniM: typeof d.iniM == 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(d.iniM) ? d.iniM : '' } : d && d.modo === 'dash' ? { modo: 'dash', iniM: '' } : { modo: 'mes', iniM: '' };
+  /* o registro como vai para o banco: o modo só é gravado quando é “só o saldo inicial” ou “Saldo do Dashboard” (sem ele vale o de cada mês) */
+  const payload = (s, per, mo) => ({ v: 1, s, ...(per ? { per } : {}), ...(mo && mo.modo == 'ini' ? { modo: 'ini', ...(mo.iniM ? { iniM: mo.iniM } : {}) } : mo && mo.modo == 'dash' ? { modo: 'dash' } : {}) });
   async function lerSaldos() {
     try {
-      if (typeof BASE == 'undefined') return { s: {}, per: null, em: '', ok: false, erro: 'o módulo de bases não foi carregado' };
+      if (typeof BASE == 'undefined') return { s: {}, per: null, modo: 'mes', iniM: '', em: '', ok: false, erro: 'o módulo de bases não foi carregado' };
       const r = await BASE.ler(SDKEY);
-      return { s: limpaSaldos(r && r.dados && r.dados.s), per: limpaPer(r && r.dados && r.dados.per), em: (r && r.atualizado_em) || '', ok: true, erro: '' };
-    } catch (e) { return { s: {}, per: null, em: '', ok: false, erro: (e && e.message) || String(e) } }
+      return { s: limpaSaldos(r && r.dados && r.dados.s), per: limpaPer(r && r.dados && r.dados.per), ...limpaModo(r && r.dados), em: (r && r.atualizado_em) || '', ok: true, erro: '' };
+    } catch (e) { return { s: {}, per: null, modo: 'mes', iniM: '', em: '', ok: false, erro: (e && e.message) || String(e) } }
   }
-  const monta = (pp, d) => pp.ok && !pp.vazio && d.ok ? calc(pp, d, { hoje: hojeISO(), saldos: SD.s }) : null;
+  const monta = (pp, d) => pp.ok && !pp.vazio && d.ok ? calc(pp, d, { hoje: hojeISO(), saldos: SD.s, modo: SD.modo, iniM: SD.iniM }) : null;
 
   /* ---------- carga ---------- */
   function ajusta(p, per) {
@@ -218,7 +259,7 @@
       const [p, d, sd] = await Promise.all([window.fluxo ? window.fluxo.rxp(S.de, S.ate) : { ok: false, erro: 'O módulo Programação Financeira Quadrimestral não foi carregado.' }, window.dash ? window.dash.rxp({ cliente: REAL.cliente, contas: REAL.contas.map(x => x.c) }) : { ok: false, erro: 'O módulo Dashboard Financeiro não foi carregado.' }, lerSaldos()]);
       let pp = p;
       if (p.ok && !p.vazio && ajusta(p, sd.per)) pp = await window.fluxo.rxp(S.de, S.ate, true);
-      const key = [pp.ok, pp.vazio, pp.em, pp.de, pp.ate, d.ok, d.vazio, d.em, d.ate, pp.rascunho, sd.ok, sd.em, JSON.stringify(sd.s), JSON.stringify(sd.per)].join('|');
+      const key = [pp.ok, pp.vazio, pp.em, pp.de, pp.ate, d.ok, d.vazio, d.em, d.ate, pp.rascunho, sd.ok, sd.em, JSON.stringify(sd.s), JSON.stringify(sd.per), sd.modo, sd.iniM].join('|');
       if (quieto && key === STAMP && M) { LOAD = false; return }
       STAMP = key; P = pp; D = d; ERR = ''; SD = sd;
       M = monta(pp, d);
@@ -253,6 +294,17 @@
   function saldoAvisos(m) {
     const sb = m.saldos, A = [], adm = PERM.admin;
     if (SD && !SD.ok) A.push({ h: `⚠ Não consegui ler os <b>saldos bancários digitados</b> (${esc(SD.erro)}). Se ainda não rodou <code>supabase/rxp-saldos.sql</code> no Supabase, rode (veja o COMO_ATUALIZAR.txt).`, t: 'Não consegui ler os saldos bancários digitados (' + SD.erro + ')' });
+    if (sb.modo == 'dash') {   /* pedido CY · V84: saldo do Dashboard — nada é digitado; só avisa o que o Dashboard não trouxe */
+      if (!sb.algum) A.push({ h: '⚠ O <b>Dashboard</b> não trouxe saldo das contas ' + esc(contasTxt()) + ' para este período: o saldo realizado fica “–”. Confira a base do Dashboard (⬆ Atualizar base) e os códigos das contas em <code>REAL</code> no topo de <code>js/modulos/realizado_projetado.js</code>.', t: 'O Dashboard não trouxe saldo das contas ' + contasTxt() + ' para o período: saldo realizado indisponível' });
+      else if (sb.falta.length) { const l = sb.falta.map(x => x.lb + (x.algum ? ' (falta ' + contasN(x.falta) + ')' : '')); A.push({ h: `⚠ O <b>Dashboard</b> não tem o saldo de ${l.map(esc).join(', ')}: o saldo realizado desse mês fica “–” (vale a soma das duas contas, só com as duas na base).`, t: 'O Dashboard não tem o saldo de ' + l.join(', ') }) }
+      return A;
+    }
+    if (sb.modo == 'ini') {   /* pedido CX · V83: só o saldo inicial — não se cobra o saldo de cada mês, só o inicial */
+      const li = PER.lb(sb.iniM), cmp = sb.iniFalta.length && sb.iniFalta.length < sb.cod.length ? ' — falta ' + contasN(sb.iniFalta) : '';
+      if (sb.iniV == null) A.push({ h: `⚠ Falta o <b>saldo inicial de ${esc(li)}</b> (saldo de banco no fim de ${esc(PER.lb(sb.iniAnt))}, nas duas contas)${esc(cmp)}: sem ele o saldo realizado fica “–”. ${adm ? 'Digite no quadro “Saldo bancário real” logo abaixo dos avisos.' : 'Peça ao administrador para digitar.'}`, t: 'Falta o saldo inicial de ' + li + ' (saldo de banco no fim de ' + PER.lb(sb.iniAnt) + ')' + cmp + ': saldo realizado indisponível' });
+      else if (sb.antes.length) A.push({ h: `⚠ O saldo inicial foi lançado para <b>${esc(li)}</b>: ${sb.antes.map(x => esc(PER.lb(x))).join(', ')} ${sb.antes.length == 1 ? 'fica' : 'ficam'} sem saldo realizado (“–”).`, t: 'O saldo inicial foi lançado para ' + li + ': ' + sb.antes.map(x => PER.lb(x)).join(', ') + ' sem saldo realizado' });
+      return A;
+    }
     if (!sb.algum) { A.push({ h: '⚠ Ainda não há <b>saldo bancário real</b> digitado para este período: o saldo realizado fica “–”. ' + (adm ? 'Digite no quadro “Saldo bancário real” logo abaixo dos avisos.' : 'Peça ao administrador para digitar o saldo de banco de cada mês.'), t: 'Sem saldo bancário real digitado para o período: saldo realizado indisponível.' }); return A }
     if (sb.falta.length) { const l = sb.falta.map(x => x.lb + (x.algum ? ' (falta ' + contasN(x.falta) + ')' : '')); A.push({ h: `⚠ Falta o <b>saldo bancário real</b> de ${l.map(esc).join(', ')}: o saldo realizado desse mês fica “–” (vale a soma das duas contas, só com as duas digitadas).${adm ? '' : ' Peça ao administrador para digitar.'}`, t: 'Falta o saldo bancário real de ' + l.join(', ') }) }
     if (sb.antPrecisa) A.push({ h: `⚠ Falta o saldo bancário de <b>${esc(PER.lb(sb.ant))}</b> (mês anterior ao período)${sb.antFalta.length < sb.cod.length ? ' — falta ' + esc(contasN(sb.antFalta)) : ''}: é o saldo inicial de ${esc(PER.lb(m.ms[0]))}.`, t: 'Falta o saldo bancário de ' + PER.lb(sb.ant) + ' (mês anterior ao período), que é o saldo inicial de ' + PER.lb(m.ms[0]) });
@@ -280,21 +332,46 @@
   const idSd = (m, c) => 'rxp-sd-' + m + '-' + c;
   const valSd = (m, c) => { const id = idSd(m, c); if (DRAFT[id] != null) return DRAFT[id]; const v = SD.s[m] && SD.s[m][c]; return typeof v == 'number' ? fn(v) : '' };
   const totSd = m => { const vs = COD().map(c => num(valSd(m, c))); return vs.every(v => isFinite(v)) ? fn(r2(vs.reduce((a, b) => a + b, 0))) : '–' };
+  /* modo e mês do saldo inicial em vigor no quadro do administrador: o que ele escolheu e ainda não salvou, senão o gravado (mês: ou o início do período padrão) */
+  const modoEf = () => MODO_D || SD.modo || 'mes';
+  const iniMEf = () => INIM_D || (SD.modo == 'ini' && SD.iniM) || (P && P.ML && P.ML.length ? padraoRxp(P.ML, SD.per).de : '');
   function quadroSaldos(m) {
     if (!PERM.admin) return '';
-    const sb = m.saldos, linhas = [sb.ant].concat(m.ms), nDig = m.ms.filter(x => sb.dig[x].tot != null).length, aberto = SDOPEN == null ? !sb.algum : SDOPEN, cts = REAL.contas;
+    const sb = m.saldos, ehIni = modoEf() == 'ini', ehDash = modoEf() == 'dash', iniM = ehIni ? iniMEf() : '', iniAnt = iniM ? mesAnt(iniM) : '', linhas = ehIni ? [iniAnt] : [sb.ant].concat(m.ms), nDig = m.ms.filter(x => sb.dig[x].tot != null).length, aberto = SDOPEN == null ? !sb.algum : SDOPEN, cts = REAL.contas,
+      mesesIni = [...new Set(((P && P.ML) || []).concat(iniM ? [iniM] : []))].sort();
     const cab = `<th scope="col" class="px-3 py-2 text-left">Mês</th>` + cts.map(x => `<th scope="col" class="px-3 py-2 text-right whitespace-nowrap">${esc(x.n)} <span class="font-normal text-slate-500">${esc(x.c)}</span></th>`).join('') + `<th scope="col" class="px-3 py-2 text-right">Total</th>`;
     const lin = mm => {
-      const i = m.ms.indexOf(mm), x = i >= 0 ? m.mes[i] : null, ehAnt = mm == sb.ant,
-        nome = ehAnt ? `${esc(PER.lb(mm))} <span class="block max-w-[12rem] whitespace-normal text-[11px] font-normal leading-tight text-slate-500">mês anterior ao período · saldo inicial de ${esc(PER.lb(m.ms[0]))}</span>` : `${esc(PER.lb(mm))}${x && x.parcial ? ' <span class="ml-1 rounded bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Mês em andamento: digite o saldo de hoje ou deixe em branco">parcial</span>' : ''}`;
+      const i = m.ms.indexOf(mm), x = i >= 0 ? m.mes[i] : null, ehAnt = !ehIni && mm == sb.ant,
+        nome = ehIni ? `<label for="rxp-sd-inim" class="block text-xs font-normal text-slate-500">Saldo inicial de</label><select id="rxp-sd-inim" class="inp !py-1 font-semibold" onchange="rxp.sdIniM(this.value)">${mesesIni.map(x => `<option value="${x}" ${x == iniM ? 'selected' : ''}>${esc(PER.lb(x))}</option>`).join('')}</select><span class="mt-1 block max-w-[13rem] whitespace-normal text-[11px] font-normal leading-tight text-slate-500">= saldo de banco no fim de ${esc(PER.lb(mm))}</span>`
+          : ehAnt ? `${esc(PER.lb(mm))} <span class="block max-w-[12rem] whitespace-normal text-[11px] font-normal leading-tight text-slate-500">mês anterior ao período · saldo inicial de ${esc(PER.lb(m.ms[0]))}</span>` : `${esc(PER.lb(mm))}${x && x.parcial ? ' <span class="ml-1 rounded bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Mês em andamento: digite o saldo de hoje ou deixe em branco">parcial</span>' : ''}`;
       return `<tr class="border-t border-slate-200 dark:border-slate-800"><th scope="row" class="px-3 py-1.5 text-left font-semibold whitespace-nowrap">${nome}</th>`
-        + cts.map(c => `<td class="px-2 py-1"><input id="${idSd(mm, c.c)}" data-sd="1" data-m="${mm}" data-c="${c.c}" class="inp w-full min-w-[9.5rem] !px-2 !py-1.5 text-right text-sm font-semibold" value="${esc(valSd(mm, c.c))}" placeholder="digite o saldo" inputmode="decimal" autocomplete="off" aria-label="Saldo bancário da conta ${esc(c.n)} ${esc(c.c)} no fim de ${esc(PER.lb(mm))}" onfocus="this.select()" oninput="rxp.sdIn('${mm}')"></td>`).join('')
+        + cts.map(c => `<td class="px-2 py-1"><input id="${idSd(mm, c.c)}" data-sd="1" data-m="${mm}" data-c="${c.c}" class="inp w-full min-w-[9.5rem] !px-2 !py-1.5 text-right text-sm font-semibold" value="${esc(valSd(mm, c.c))}" placeholder="digite o saldo" inputmode="decimal" autocomplete="off" aria-label="${ehIni ? 'Saldo inicial de ' + esc(PER.lb(iniM)) + ' (fim de ' + esc(PER.lb(mm)) + ')' : 'Saldo bancário'} da conta ${esc(c.n)} ${esc(c.c)}${ehIni ? '' : ' no fim de ' + esc(PER.lb(mm))}" onfocus="this.select()" oninput="rxp.sdIn('${mm}')"></td>`).join('')
         + `<td class="px-3 py-1.5 text-right font-bold tabular-nums whitespace-nowrap" id="rxp-sdt-${mm}">${totSd(mm)}</td></tr>`;
     };
+    /* pedido CY · V84: modo “Saldo do Dashboard” — tabela só de leitura: o saldo de cada conta no Dashboard, o total, o que foi digitado antes (se houver) e a diferença */
+    const cabD = `<th scope="col" class="px-3 py-2 text-left">Mês</th>` + cts.map(x => `<th scope="col" class="px-3 py-2 text-right whitespace-nowrap">${esc(x.n)} <span class="font-normal text-slate-500">${esc(x.c)}</span></th>`).join('') + `<th scope="col" class="px-3 py-2 text-right">Total (Dashboard)</th><th scope="col" class="px-3 py-2 text-right">Digitado</th><th scope="col" class="px-3 py-2 text-right">Diferença</th>`;
+    const linD = mm => {
+      const q = sb.dd[mm] || {}, dg = sb.dig[mm] || {}, i = m.ms.indexOf(mm), x = i >= 0 ? m.mes[i] : null, ehAnt = mm == sb.ant, df = q.tot != null && dg.tot != null ? r2(q.tot - dg.tot) : null,
+        nome = ehAnt ? `${esc(PER.lb(mm))} <span class="block max-w-[12rem] whitespace-normal text-[11px] font-normal leading-tight text-slate-500">mês anterior ao período · saldo inicial de ${esc(PER.lb(m.ms[0]))}${q.abertura ? ' (início da base: 0,00)' : ''}</span>` : `${esc(PER.lb(mm))}${x && x.parcial ? ' <span class="ml-1 rounded bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Mês em andamento: o saldo vai até a última data da base do Dashboard">parcial</span>' : ''}`,
+        conf = df == null ? '<span class="text-slate-400">–</span>' : Math.abs(df) < .005 ? '<span class="text-emerald-600 dark:text-emerald-400">✔ confere</span>' : `<span class="font-semibold text-amber-700 dark:text-amber-300" title="O saldo digitado e o do Dashboard são diferentes">⚠ ${fn(df)}</span>`;
+      return `<tr class="border-t border-slate-200 dark:border-slate-800" data-dash-m="${mm}"><th scope="row" class="px-3 py-1.5 text-left font-semibold whitespace-nowrap">${nome}</th>`
+        + cts.map(c => `<td class="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">${q[c.c] == null ? '–' : fn(q[c.c])}</td>`).join('')
+        + `<td class="px-3 py-1.5 text-right font-bold tabular-nums whitespace-nowrap">${q.tot == null ? '–' : fn(q.tot)}</td><td class="px-3 py-1.5 text-right tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400">${dg.tot == null ? '–' : fn(dg.tot)}</td><td class="px-3 py-1.5 text-right whitespace-nowrap">${conf}</td></tr>`;
+    };
     const tom = SDMSG ? (SDMSG.tom == 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400') : '';
-    return `<details class="card" id="rxp-sd" ${aberto ? 'open' : ''} ontoggle="rxp.sdAb(this.open)"><summary class="cursor-pointer font-semibold select-none">💰 Saldo bancário real (fechamento do mês) <span class="ml-2 text-xs font-normal text-slate-500">só o administrador vê e digita · ${nDig} de ${m.ms.length} ${m.ms.length == 1 ? 'mês digitado' : 'meses digitados'}</span></summary>
-      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Digite, para cada mês, o saldo de banco no <b>fim do mês</b> em cada conta (ex.: 1.234.567,89; saldo negativo com “-”). O saldo realizado do mês é a <b>soma das duas contas</b> e só vale quando as duas estão preenchidas. A 1ª linha (mês anterior ao período) é o saldo inicial do 1º mês. Campo em branco = sem saldo. Os valores ficam só no banco de dados do Supabase.</p>
-      <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"><table class="w-full text-[13px]" data-no-report-sort><caption class="sr-only">Saldo bancário real por mês e por conta</caption><thead class="bg-slate-100 dark:bg-slate-800 text-xs uppercase tracking-wide"><tr>${cab}</tr></thead><tbody>${linhas.map(lin).join('')}</tbody></table></div>
+    /* pedido CX · V83: a escolha entre digitar o saldo de cada mês (como era) e digitar só o saldo inicial (o resto varia pelo SALDO ACUMULADO) */
+    const modos = `<fieldset id="rxp-sd-modo" class="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm"><legend class="sr-only">Como lançar o saldo bancário real</legend>`
+      + [['mes', 'Digitar o saldo de cada mês', 'o fechamento de cada mês, como antes'], ['ini', 'Digitar só o saldo inicial', 'os meses seguintes variam pelo SALDO ACUMULADO'], ['dash', 'Saldo do Dashboard', 'sem digitar: vem da aba Saldos (= CAIXA TOTAL, com o que está aplicado)']].map(([v, t, d]) => `<label class="inline-flex cursor-pointer items-start gap-2"><input type="radio" name="rxp-sd-modo" id="rxp-sd-modo-${v}" value="${v}" ${modoEf() == v ? 'checked' : ''} class="mt-1" onchange="rxp.sdModo('${v}')"><span><b>${t}</b><span class="block text-xs text-slate-500 dark:text-slate-400">${d}</span></span></label>`).join('') + `</fieldset>`;
+    const dica = ehDash
+      ? `O saldo realizado de cada mês é o <b>saldo do Dashboard Financeiro</b>: aba Saldos, coluna <b>= CAIXA TOTAL</b> (conta corrente + Contamax + o que está aplicado em CDB e Compromissada), somado nas duas contas, no fim do mês; o SALDO INICIAL de cada mês é o do fim do mês anterior (o 1º mês do período também). <b>Não precisa digitar nada</b>: o saldo acompanha a base do Dashboard e vale para todos os usuários depois de “Salvar saldos”. Como é o saldo de toda a conta (rendimentos, transferências, tarifas e o que está aplicado incluídos), SALDO INICIAL + SALDO DO PERÍODO pode diferir do SALDO ACUMULADO. Os saldos que você já digitou continuam guardados e aparecem ao lado só para conferir (Digitado × Dashboard); no mês em andamento o saldo vai até a última data da base.`
+      : ehIni
+      ? `Digite só o saldo de banco com que as projeções começam: o saldo no <b>fim do mês anterior</b> ao mês escolhido, em cada conta (ex.: 1.234.567,89; saldo negativo com “-”). Os meses seguintes são <b>calculados</b>: SALDO ACUMULADO = SALDO INICIAL + SALDO DO PERÍODO (entradas − saídas do Dashboard) e o SALDO INICIAL do mês seguinte é o SALDO ACUMULADO do mês anterior, como na tabela Fluxo de Caixa; o gráfico Saldo de Caixa Acumulado acompanha. Não considera o que o banco movimentou fora do filtro do realizado (rendimentos, transferências, outras contas). Os saldos que você já digitou em outros meses ficam guardados e voltam a valer se você escolher “Digitar o saldo de cada mês”. Os valores ficam só no banco de dados do Supabase.`
+      : `Digite, para cada mês, o saldo de banco no <b>fim do mês</b> em cada conta (ex.: 1.234.567,89; saldo negativo com “-”). O saldo realizado do mês é a <b>soma das duas contas</b> e só vale quando as duas estão preenchidas. A 1ª linha (mês anterior ao período) é o saldo inicial do 1º mês. Campo em branco = sem saldo. Os valores ficam só no banco de dados do Supabase.`;
+    const resumo = ehDash ? `${m.ms.filter(x => sb.dd[x] && sb.dd[x].tot != null).length} de ${m.ms.length} ${m.ms.length == 1 ? 'mês' : 'meses'} com saldo do Dashboard` : ehIni ? (totSd(iniAnt) != '–' ? 'saldo inicial de ' + esc(PER.lb(iniM)) + ' digitado' : 'falta o saldo inicial de ' + esc(PER.lb(iniM))) : `${nDig} de ${m.ms.length} ${m.ms.length == 1 ? 'mês digitado' : 'meses digitados'}`;
+    return `<details class="card" id="rxp-sd" ${aberto ? 'open' : ''} ontoggle="rxp.sdAb(this.open)"><summary class="cursor-pointer font-semibold select-none">💰 Saldo bancário real (${ehDash ? 'saldo do Dashboard' : ehIni ? 'saldo inicial' : 'fechamento do mês'}) <span class="ml-2 text-xs font-normal text-slate-500">só o administrador vê${ehDash ? '' : ' e digita'} · ${resumo}</span></summary>
+      ${modos}
+      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400" id="rxp-sd-dica">${dica}</p>
+      <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"><table class="w-full text-[13px]" data-no-report-sort><caption class="sr-only">${ehDash ? 'Saldo do Dashboard por mês e por conta, com o saldo digitado para conferência' : ehIni ? 'Saldo inicial por conta' : 'Saldo bancário real por mês e por conta'}</caption><thead class="bg-slate-100 dark:bg-slate-800 text-xs uppercase tracking-wide"><tr>${ehDash ? cabD : cab}</tr></thead><tbody>${ehDash ? [sb.ant].concat(m.ms).map(linD).join('') : linhas.map(lin).join('')}</tbody></table></div>
       <div class="mt-3 flex flex-wrap items-center gap-2"><button type="button" class="btn disabled:opacity-50" id="rxp-sd-salvar" ${SALVANDO ? 'disabled' : ''} onclick="rxp.sdSalva()">💾 Salvar saldos</button><button type="button" class="btn2" id="rxp-sd-desc" onclick="rxp.sdDesc()">↺ Descartar alterações</button>
         <span id="rxp-sd-msg" class="text-sm ${tom}" role="status" aria-live="polite">${SDMSG ? esc(SDMSG.t) : ''}</span></div></details>`;
   }
@@ -317,7 +394,7 @@
     return `<div class="flex flex-wrap items-center gap-x-4 gap-y-3"><h1 class="text-2xl font-bold">Realizado x Projetado</h1>${P && P.ok && !P.vazio ? periodo() : ''}
       <div class="ml-auto flex flex-wrap items-center gap-2"><button type="button" class="btn2 disabled:opacity-50" id="rxp-pdf" ${ok ? '' : 'disabled'} onclick="rxp.pdf()">📄 PDF</button><button type="button" class="btn disabled:opacity-50" id="rxp-xl" ${ok ? '' : 'disabled'} onclick="rxp.xl()">📊 Excel</button></div></div><div id="rxp-exp" class="hidden mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert"></div>${PERMSG ? `<div id="rxp-permsg" class="mt-2 text-sm ${PERMSG.tom == 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}" role="status">${esc(PERMSG.t)}</div>` : ''}`;
   }
-  const fonte = () => `<p class="text-xs text-slate-500 dark:text-slate-400" id="rxp-fonte" title="Saldo realizado = soma do saldo bancário real digitado pelo administrador (${esc(contasTxt())}) no fim do mês; o saldo inicial de um mês é o fechamento do mês anterior. Entradas e saídas vêm do Dashboard e não alteram esse saldo.">Realizado: Dashboard Financeiro (${esc(realTxt())}${D && D.ate ? ' · base até ' + esc(brd(D.ate)) : ''}) · Saldo realizado: saldo bancário digitado (${esc(contasTxt())}) · Projetado: Programação Financeira Quadrimestral${P && P.em ? ' (publicada em ' + esc(P.em.split(' · ')[0]) + ')' : ''} · valores em R$</p>`;
+  const fonte = () => `<p class="text-xs text-slate-500 dark:text-slate-400" id="rxp-fonte" title="${M && M.modo == 'ini' ? 'Saldo realizado calculado: o administrador digitou só o saldo inicial de ' + esc(PER.lb(M.saldos.iniM)) + ' (' + esc(contasTxt()) + '); SALDO ACUMULADO = SALDO INICIAL + SALDO DO PERÍODO (entradas − saídas do Dashboard) e o SALDO INICIAL do mês seguinte é o SALDO ACUMULADO do mês anterior. Não considera o que o banco movimentou fora do filtro do realizado.' : M && M.modo == 'dash' ? 'Saldo realizado = saldo do Dashboard Financeiro (aba Saldos, coluna = CAIXA TOTAL: conta corrente + Contamax + Aplicado) das contas ' + esc(contasTxt()) + ' no fim de cada mês; o saldo inicial de um mês é o do fim do mês anterior. Considera tudo o que passou pelas contas (rendimentos, transferências, tarifas e o que está aplicado); entradas e saídas vêm do Dashboard e não alteram esse saldo.' : 'Saldo realizado = soma do saldo bancário real digitado pelo administrador (' + esc(contasTxt()) + ') no fim do mês; o saldo inicial de um mês é o fechamento do mês anterior. Entradas e saídas vêm do Dashboard e não alteram esse saldo.'}">Realizado: Dashboard Financeiro (${esc(realTxt())}${D && D.ate ? ' · base até ' + esc(brd(D.ate)) : ''}) · Saldo realizado: ${M && M.modo == 'ini' ? esc(calcTxt(M)) : M && M.modo == 'dash' ? esc(dashTxt()) : 'saldo bancário digitado (' + esc(contasTxt()) + ')'} · Projetado: Programação Financeira Quadrimestral${P && P.em ? ' (publicada em ' + esc(P.em.split(' · ')[0]) + ')' : ''} · valores em R$</p>`;
 
   /* tabela ---------------------------------------------------------------------------------------------------------------------------------------------------- */
   function tabela(m) {
@@ -358,7 +435,7 @@
     b += row('SALDO ACUMULADO', m.lin.acc, { b: 1, c: 'text-indigo-600 dark:text-indigo-300' });
     /* a tabela não tem <tbody> de rodapé: o ordenador só mexe nas categorias (linhas entre “(−) SAÍDAS” e “SALDO DO PERÍODO”) */
     return `<div class="card p-0"><div class="px-4 pt-4 pb-2"><h2 class="font-semibold">Fluxo de Caixa · ${esc(PER.lb(S.de))}${S.de == S.ate ? '' : ' a ' + esc(PER.lb(S.ate))}</h2>
-      <p id="rxp-dica" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Clique num valor de <b>Entradas</b>, <b>Saídas</b> ou de uma categoria, no <b>Projetado</b> (Protheus e Outras fontes) ou no <b>Realizado</b> (Dashboard), para ver os lançamentos que o formam.</p></div>
+      <p id="rxp-dica" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Clique num valor de <b>Entradas</b>, <b>Saídas</b> ou de uma categoria, no <b>Projetado</b> (Protheus e Outras fontes) ou no <b>Realizado</b> (Dashboard), para ver os lançamentos que o formam.</p>${m.modo == 'ini' ? `<p id="rxp-dica-saldo" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Saldo realizado calculado a partir do saldo inicial de <b>${esc(PER.lb(m.saldos.iniM))}</b>: o <b>SALDO ACUMULADO</b> de cada mês é o SALDO INICIAL + o SALDO DO PERÍODO, e vira o <b>SALDO INICIAL</b> do mês seguinte.</p>` : m.modo == 'dash' ? `<p id="rxp-dica-saldo" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Saldo realizado = <b>saldo do Dashboard</b> (aba Saldos · = CAIXA TOTAL) no fim de cada mês; o <b>SALDO INICIAL</b> é o do fim do mês anterior. Como o saldo do Dashboard inclui tudo o que passou pelas contas (rendimentos, transferências, tarifas e o que está aplicado), SALDO INICIAL + SALDO DO PERÍODO pode diferir do SALDO ACUMULADO.</p>` : ''}</div>
       <div id="rxp-tw" class="overflow-auto max-h-[72vh] relative rounded-b-2xl" tabindex="0" role="region" aria-label="Tabela Fluxo de Caixa: realizado x projetado, com rolagem horizontal"><table id="rxp-tab" class="w-full text-[13px] border-separate border-spacing-0"><caption class="sr-only">Fluxo de caixa por mês e total acumulado: valor projetado, valor realizado e variação percentual. Saídas aparecem com sinal negativo.</caption>
       <thead><tr>${h1}</tr><tr>${h2}</tr></thead><tbody>${b}</tbody></table></div></div>`;
   }
@@ -452,7 +529,7 @@
     if (e1) CH.c1 = new Chart(e1, { type: 'bar', data: { labels: G.labels, datasets: [
       { label: 'Realizado', data: G.saldoR, backgroundColor: c => c.dataIndex === ip ? C.real + '88' : C.real, borderColor: C.real, borderWidth: 2 },
       { label: 'Projetado', data: G.saldoP, backgroundColor: C.proj + '55', borderColor: C.proj, borderWidth: 2 }] },
-      options: { ...base, layout: { padding: { top: 30 } }, scales: { ...base.scales, y: { ...base.scales.y, grace: '8%' } }, plugins: { legend: { position: 'bottom' }, datalabels: rot(us), tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
+      options: { ...base, layout: { padding: { top: 30 } }, scales: { ...base.scales, y: { ...base.scales.y, grace: '8%' } }, plugins: { legend: { position: 'bottom' }, datalabels: rot(us), tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) + (c.datasetIndex === 0 && c.parsed.y != null && M.modo == 'ini' ? ' (calculado)' : c.datasetIndex === 0 && c.parsed.y != null && M.modo == 'dash' ? ' (Dashboard)' : '') + (c.datasetIndex === 0 && c.dataIndex === ip ? ' (realizado até ' + brd(M.base || M.hoje).slice(0, 5) + ', mês em andamento)' : '') } } } } });
     /* Saídas Mensal (pedido CS · V78): só saídas, projetado e realizado; o valor em reais inteiros (sem R$ nem centavos) sai acima de cada coluna; display 'auto' = em tela estreita, o rótulo que bateria em outro some em vez de ficar por cima */
     if (e2) CH.c2 = new Chart(e2, { type: 'bar', data: { labels: M.mes.map(x => x.lb), datasets: [
       { label: 'Saídas · Projetado', data: G.saiP, backgroundColor: C.sai + '55', borderColor: C.sai, borderWidth: 2 },
@@ -462,7 +539,7 @@
         tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '–' : f(c.parsed.y)) } } } } });
   }
   const bloco = (id, titulo, alt) => `<div class="card"><h2 class="font-semibold mb-2">${titulo}</h2><div class="relative w-full" style="height:320px"><canvas id="${id}" role="img" aria-label="${esc(alt)}"></canvas></div></div>`;
-  function altSaldo(m) { return 'Gráfico de colunas do saldo de caixa acumulado no fim de cada mês, realizado e projetado, de ' + PER.lb(S.de) + ' a ' + PER.lb(S.ate) + '. ' + m.mes.map((x, i) => x.lb + ': projetado ' + (m.lin.acc.P[i] == null ? 'sem saldo' : f(m.lin.acc.P[i])) + (x.tem ? ', realizado ' + f(x.acc) : ', sem realizado')).join('; ') + '.' }
+  function altSaldo(m) { return 'Gráfico de colunas do saldo de caixa acumulado no fim de cada mês, realizado e projetado, de ' + PER.lb(S.de) + ' a ' + PER.lb(S.ate) + '.' + (m.modo == 'ini' ? ' O saldo realizado é calculado a partir do saldo inicial de ' + PER.lb(m.saldos.iniM) + '.' : m.modo == 'dash' ? ' O saldo realizado é o saldo do Dashboard (aba Saldos, caixa total: conta corrente, Contamax e aplicações).' : '') + ' ' + m.mes.map((x, i) => x.lb + ': projetado ' + (m.lin.acc.P[i] == null ? 'sem saldo' : f(m.lin.acc.P[i])) + (x.tem ? ', realizado ' + f(x.acc) : ', sem realizado')).join('; ') + '.' }
   function altBarras(m) { return 'Gráfico de colunas das saídas por mês, projetadas e realizadas, com o valor acima de cada coluna. ' + m.mes.map((x, i) => x.lb + ': saídas projetadas ' + f(-m.lin.sai.P[i]) + (x.tem ? ', realizadas ' + f(x.sai) : ', sem realizado')).join('; ') + '.' }
 
   /* tela ------------------------------------------------------------------------------------------------------------------------------------------------------ */
@@ -491,7 +568,7 @@
     if (!M) return;
     try {
       const E = XR, c = E.C, m = M, wb = XP.book({ titulo: 'Realizado x Projetado' }), rod = 'Consórcio Santa Dulce · Realizado x Projetado', per = PER.lb(S.de) + (S.de == S.ate ? '' : ' a ' + PER.lb(S.ate)),
-        sub = 'Período: ' + per + ' · ' + realCurto(m.base) + ' · Projetado: Programação Financeira Quadrimestral · Gerado em ' + E.hoje();
+        sub = 'Período: ' + per + ' · ' + realCurto(m.base, m) + ' · Projetado: Programação Financeira Quadrimestral · Gerado em ' + E.hoje();
       const R0 = wb.sheet('Resumo', { tab: c.navy, grid: false, sel: true, rod, zoom: 90 });
       [30, 16, 16, 16, 16, 16, 16, 30].forEach((w, i) => R0.width(2 + i, w));
       E.cab(R0, 9, { titulo: 'Realizado x Projetado · ' + per, sub });
@@ -510,9 +587,24 @@
       const sbq = m.saldos, cabSb = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo realizado)']);
       R0.chart({ kind: 'col', title: 'Saídas Mensal', r1: g2, c1: 2, r2: g2 + 15, c2: 9, cats: cat, legend: 'b', vnf: '#,##0', asz: 800, semGrade: true, series: [Object.assign(sr('Saídas · Projetado', 5, 'EBA7A7'), { labels: true, lsz: LSX }), Object.assign(sr('Saídas · Realizado', 6, c.red), { labels: true, lsz: LSX })] });
       /* saldo bancário real digitado (a origem do saldo realizado), uma linha por mês — a 1ª é o mês anterior ao período */
-      r = E.sec(R0, r, 2, 9, 'Saldo bancário real digitado (fechamento do mês)');
-      E.tabela(R0, r, 2, cabSb.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
-        [sbq.ant].concat(m.ms).map(mm => [PER.lb(mm) + (mm == sbq.ant ? ' (mês anterior ao período)' : '')].concat(REAL.contas.map(x => sbq.dig[mm][x.c]), [sbq.dig[mm].tot])), { total: false, hh: 30 });
+      if (sbq.modo == 'dash') {
+        /* pedido CY · V84: saldo do Dashboard — por conta e total ao fim de cada mês (a 1ª linha é o mês anterior ao período = o saldo inicial); o digitado e a diferença só para o administrador (é ele quem vê o quadro de conferência) */
+        r = E.sec(R0, r, 2, 9, 'Saldo do Dashboard (aba Saldos · = CAIXA TOTAL)');
+        const adm = !!PERM.admin, cabD = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo do Dashboard)'], adm ? ['Digitado', 'Diferença'] : []);
+        E.tabela(R0, r, 2, cabD.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
+          [sbq.ant].concat(m.ms).map(mm => { const q = sbq.dd[mm] || {}, dg = sbq.dig[mm] || {}; return [PER.lb(mm) + (mm == sbq.ant ? ' (mês anterior ao período)' : '') + (m.mes[m.ms.indexOf(mm)] && m.mes[m.ms.indexOf(mm)].parcial ? ' (parcial)' : '')].concat(REAL.contas.map(x => q[x.c] == null ? null : q[x.c]), [q.tot == null ? null : q.tot], adm ? [dg.tot == null ? null : dg.tot, q.tot != null && dg.tot != null ? r2(q.tot - dg.tot) : null] : []) }), { total: false, hh: 30 });
+      } else if (sbq.modo == 'ini') {
+        /* pedido CX · V83: só o saldo inicial — a 1ª linha é o saldo digitado (fim do mês anterior ao mês do saldo inicial); as demais, o saldo calculado de cada mês do período (inicial + saldo do período = acumulado) */
+        r = E.sec(R0, r, 2, 9, 'Saldo inicial digitado e saldo realizado calculado');
+        const cabC = ['Mês'].concat(REAL.contas.map(x => x.n + ' ' + x.c), ['Total (saldo inicial digitado)', 'Saldo inicial', 'Saldo do período', 'Saldo acumulado (calculado)']);
+        E.tabela(R0, r, 2, cabC.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
+          [[PER.lb(sbq.iniAnt) + ' (saldo inicial de ' + PER.lb(sbq.iniM) + ')'].concat(REAL.contas.map(x => sbq.dig[sbq.iniAnt][x.c]), [sbq.iniV, null, null, null])]
+            .concat(m.mes.map((x, i) => [x.lb + (x.parcial ? ' (parcial)' : '')].concat(REAL.contas.map(() => null), [null, m.lin.ini.R[i], m.lin.sal.R[i], x.acc]))), { total: false, hh: 30 });
+      } else {
+        r = E.sec(R0, r, 2, 9, 'Saldo bancário real digitado (fechamento do mês)');
+        E.tabela(R0, r, 2, cabSb.map((h, j) => ({ h, g: x => x[j], nf: j ? 'moedaZ' : null, al: j ? 'right' : 'left' })),
+          [sbq.ant].concat(m.ms).map(mm => [PER.lb(mm) + (mm == sbq.ant ? ' (mês anterior ao período)' : '')].concat(REAL.contas.map(x => sbq.dig[mm][x.c]), [sbq.dig[mm].tot])), { total: false, hh: 30 });
+      }
 
       /* aba da tabela: Categoria + (Projetado | Realizado | Var. %) por mês e no Total acumulado */
       const rows = [{ t: 'SALDO INICIAL', L: m.lin.ini, k: 'tot' }, { t: '(+) ENTRADAS (NF líquida de sinal e retenção)', L: m.lin.ent, k: 'tot' }, { t: '(−) SAÍDAS', L: m.lin.sai, k: 'sai', s: 1 }]
@@ -530,6 +622,8 @@
       rows.forEach((x, i) => { const rr = FM.t.r1 + i; if (x.k != 'cat') ws.fillR(rr, 2, rr, FM.last, { fg: x.t.startsWith('(−)') || x.t == 'SALDO DO PERÍODO' ? c.sky2 : c.sky, b: 1, c: c.navy }) });
       ws.fillR(FM.t.r1, FM.last - 2, FM.t.r2, FM.last, { fg: c.sky });
       const rL = FM.t.r2 + 2; ws.put(rL, 2, 'Var. % = quanto o realizado ficou acima (+) ou abaixo (−) do projetado. Entradas e saldos: (Realizado − Projetado) ÷ |Projetado|, maior = verde, menor = vermelho. Saídas: (|Realizado| − |Projetado|) ÷ |Projetado|, ou seja, pagou menos que o previsto = verde (−), pagou mais = vermelho (+). Sem faixa de tolerância: 0,0% só quando os valores são iguais. Projetado zero ou mês sem realizado = vazio. Total acumulado = meses com realizado.', { i: 1, sz: 9, c: c.mute });
+      if (m.modo == 'dash') ws.put(rL + 1, 2, 'Saldo realizado = saldo do Dashboard Financeiro (aba Saldos, coluna = CAIXA TOTAL: conta corrente + Contamax + Aplicado) das contas ' + contasTxt() + ' no fim de cada mês; o SALDO INICIAL de um mês é o do fim do mês anterior. Considera tudo o que passou pelas contas (rendimentos, transferências, tarifas e o que está aplicado), por isso SALDO INICIAL + SALDO DO PERÍODO pode diferir do SALDO ACUMULADO.', { i: 1, sz: 9, c: c.mute });
+      if (m.modo == 'ini') ws.put(rL + 1, 2, 'Saldo realizado calculado a partir do saldo inicial de ' + PER.lb(m.saldos.iniM) + ': SALDO ACUMULADO = SALDO INICIAL + SALDO DO PERÍODO (entradas − saídas do Dashboard) e o SALDO INICIAL do mês seguinte é o SALDO ACUMULADO do mês anterior. Não considera o que o banco movimentou fora do filtro do realizado.', { i: 1, sz: 9, c: c.mute });
       ws.o.titles = [HR - 1, HR]; ws.o.zoom = 90;
       await saveAs(NOME() + '.xlsx', await wb.save());
     } catch (e) { exErro('Não consegui gerar o Excel: ' + ((e && e.message) || e)) }
@@ -543,7 +637,7 @@
       try { d.addImage(LOGO, 'PNG', X, 22, 36 * LR, 36) } catch (e) { }
       d.setFontSize(16).text('Gestão Financeira CSD · Realizado x Projetado', X + 36 * LR + 14, 38);
       d.setFontSize(9).text('Período: ' + per + ' · Projetado: Programação Financeira Quadrimestral · Gerado em ' + new Date().toLocaleString('pt-BR'), X + 36 * LR + 14, 54);
-      d.setFontSize(8).text(realCurto(m.base), X + 36 * LR + 14, 66, { maxWidth: W - 2 * X - 36 * LR - 14 });
+      d.setFontSize(8).text(realCurto(m.base, m), X + 36 * LR + 14, 66, { maxWidth: W - 2 * X - 36 * LR - 14 });
       let y = 82;
       const av = [].concat(filtroTxt(), m.semParD.map(x => 'Categoria do Dashboard sem par na Programação: ' + x.k + ' (' + f(x.v) + ')'), saldoAvisosTxt(m), m.semSaldoIni.length ? ['Sem saldo inicial lançado na Programação para ' + m.semSaldoIni.map(PER.lb).join(', ')] : []);
       if (av.length) { d.setFontSize(8.5).setTextColor(180, 83, 9); av.forEach(t => { d.text('! ' + t, X, y += 11) }); d.setTextColor(0); y += 6 }
@@ -566,7 +660,7 @@
           if (h.section != 'body') return; if (bold.has(h.row.index)) h.cell.styles.fontStyle = 'bold';
           const col = h.column.index; if (col > 0 && (col - 1) % 3 == 2) { const t = tom[h.row.index + ':' + col]; h.cell.styles.textColor = t == 'bom' ? [4, 120, 87] : t == 'ruim' ? [190, 18, 60] : [100, 116, 139] }
         } });
-      d.setFontSize(7).setTextColor(100).text('Var. % = quanto o realizado ficou acima (+) ou abaixo (-) do projetado. Entradas e saldos: (Realizado - Projetado) / |Projetado|, maior = verde, menor = vermelho. Saídas (aparecem negativas): (|Realizado| - |Projetado|) / |Projetado|, pagou menos que o previsto = verde (-), pagou mais = vermelho (+). 0,0% só quando os valores são iguais; - = sem cálculo. Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês; saldo inicial = fechamento do mês anterior; entradas e saídas vêm do Dashboard. Total acumulado = meses com realizado.', X, d.internal.pageSize.getHeight() - 22, { maxWidth: W - 2 * X });
+      d.setFontSize(7).setTextColor(100).text('Var. % = quanto o realizado ficou acima (+) ou abaixo (-) do projetado. Entradas e saldos: (Realizado - Projetado) / |Projetado|, maior = verde, menor = vermelho. Saídas (aparecem negativas): (|Realizado| - |Projetado|) / |Projetado|, pagou menos que o previsto = verde (-), pagou mais = vermelho (+). 0,0% só quando os valores são iguais; - = sem cálculo. ' + (m.modo == 'ini' ? 'Saldo realizado calculado a partir do saldo inicial de ' + PER.lb(m.saldos.iniM) + ' (saldo bancário real digitado, Principal + Beop): saldo acumulado = saldo inicial + saldo do período (entradas - saídas do Dashboard) e o saldo inicial do mês seguinte = saldo acumulado do mês anterior; não considera o que o banco movimentou fora do filtro. ' : m.modo == 'dash' ? 'Saldo realizado = saldo do Dashboard Financeiro (aba Saldos, = CAIXA TOTAL: conta corrente + Contamax + Aplicado; Principal + Beop) no fim do mês; saldo inicial = saldo do fim do mês anterior; considera tudo o que passou pelas contas, por isso saldo inicial + saldo do período pode diferir do saldo acumulado. ' : 'Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês; saldo inicial = fechamento do mês anterior; entradas e saídas vêm do Dashboard. ') + 'Total acumulado = meses com realizado.', X, d.internal.pageSize.getHeight() - 22, { maxWidth: W - 2 * X });
       saveAs(NOME() + '.pdf', d.output('arraybuffer'));
     } catch (e) { exErro('Não consegui gerar o PDF: ' + ((e && e.message) || e)) }
   }
@@ -598,14 +692,30 @@
         if (v === undefined || v === orig) return; mud++;
         if (v == null) { if (s[mm]) { delete s[mm][c]; if (!Object.keys(s[mm]).length) delete s[mm] } } else (s[mm] = s[mm] || {})[c] = v;
       }));
-      if (!mud) { SDMSG = { tom: 'ok', t: 'Nenhuma alteração para salvar.' }; SD = atual; SALVANDO = false; DRAFT = {}; M = monta(P, D); STAMP = ''; render(); return }
-      const r = await BASE.gravar(SDKEY, atual.per ? { v: 1, s, per: atual.per } : { v: 1, s }, SDARQ);   /* o período definido pelo administrador fica como está */
-      SD = { s: limpaSaldos(s), per: atual.per, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; DRAFT = {}; STAMP = '';
-      SDMSG = { tom: 'ok', t: '✔ Saldos salvos (' + mud + (mud == 1 ? ' valor alterado' : ' valores alterados') + ').' };
+      /* pedido CX · V83: o modo (cada mês × só o saldo inicial) e o mês do saldo inicial só mudam se o administrador mexeu neles; senão fica o que está no banco */
+      const tocou = MODO_D != null || INIM_D != null, modoN = tocou ? (MODO_D || atual.modo) : atual.modo,
+        mo = { modo: modoN, iniM: modoN == 'ini' ? (tocou ? (INIM_D || (atual.modo == 'ini' && atual.iniM) || iniMEf()) : atual.iniM) : '' }, modoMud = mo.modo != atual.modo || mo.iniM != atual.iniM;
+      if (!mud && !modoMud) { SDMSG = { tom: 'ok', t: 'Nenhuma alteração para salvar.' }; SD = atual; SALVANDO = false; DRAFT = {}; MODO_D = INIM_D = null; M = monta(P, D); STAMP = ''; render(); return }
+      const r = await BASE.gravar(SDKEY, payload(s, atual.per, mo), SDARQ);   /* o período definido pelo administrador fica como está */
+      SD = { s: limpaSaldos(s), per: atual.per, modo: mo.modo, iniM: mo.iniM, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; DRAFT = {}; MODO_D = INIM_D = null; STAMP = '';
+      const tm = !modoMud ? '' : mo.modo == 'ini' ? ' O saldo realizado agora varia pelo SALDO ACUMULADO a partir do saldo inicial de ' + PER.lb(mo.iniM || (M && M.ms[0]) || '') + '.' : mo.modo == 'dash' ? ' O saldo realizado agora vem do Dashboard (aba Saldos · = CAIXA TOTAL), sem digitar.' : ' O saldo realizado volta a ser o fechamento digitado de cada mês.';
+      SDMSG = { tom: 'ok', t: mud ? '✔ Saldos salvos (' + mud + (mud == 1 ? ' valor alterado' : ' valores alterados') + ').' + tm : '✔ Modo salvo.' + tm };
       M = monta(P, D); SALVANDO = false; render();
     } catch (e) { SALVANDO = false; SDMSG = { tom: 'erro', t: erroSalvar(e) }; render() }
   }
-  function sdDesc() { DRAFT = {}; SDMSG = null; render() }
+  function sdDesc() { DRAFT = {}; MODO_D = INIM_D = null; SDMSG = null; render() }
+  /* pedido CX · V83: escolher entre “o saldo de cada mês” e “só o saldo inicial” e o mês do saldo inicial (rascunho até “Salvar saldos”) */
+  const avisoRascunho = () => { SDMSG = { tom: 'ok', t: 'Escolha feita: clique em “Salvar saldos” para valer para todos os usuários.' } };
+  function sdModo(v) {
+    if (!PERM.admin || SALVANDO || !M || (v != 'mes' && v != 'ini' && v != 'dash')) return;
+    if (v == 'ini' && !INIM_D) INIM_D = iniMEf(); MODO_D = v; avisoRascunho(); render();
+    const b = document.getElementById('rxp-sd-modo-' + v); if (b && b.focus) b.focus();
+  }
+  function sdIniM(v) {
+    if (!PERM.admin || SALVANDO || !M || !/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '')) return;
+    INIM_D = v; if (!MODO_D) MODO_D = 'ini'; avisoRascunho(); render();
+    const b = document.getElementById('rxp-sd-inim'); if (b && b.focus) b.focus();
+  }
 
   /* ---------- período para todos (só o administrador) ---------- */
   const txPer = p => PER.lb(p.de) + (p.de == p.ate ? '' : ' a ' + PER.lb(p.ate));
@@ -617,8 +727,8 @@
       const atual = await lerSaldos(); if (!atual.ok) throw new Error('não consegui ler o que já está gravado (' + atual.erro + '): nada foi gravado');
       if (per && !(P.ML.includes(per.de) && P.ML.includes(per.ate) && per.de <= per.ate)) throw new Error('esses meses não existem na Programação Financeira: confira o De/Até');
       const nova = per ? { de: per.de, ate: per.ate, em: new Date().toISOString() } : null;
-      const r = await BASE.gravar(SDKEY, nova ? { v: 1, s: atual.s, per: nova } : { v: 1, s: atual.s }, SDARQ);
-      SD = { s: limpaSaldos(atual.s), per: nova, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; STAMP = '';
+      const r = await BASE.gravar(SDKEY, payload(atual.s, nova, atual), SDARQ);   /* o modo do saldo (cada mês × só o saldo inicial) fica como está */
+      SD = { s: limpaSaldos(atual.s), per: nova, modo: atual.modo, iniM: atual.iniM, em: (r && r.atualizado_em) || '', ok: true, erro: '' }; STAMP = '';
       if (nova) S.pub = kPer(nova); else { const pd = padraoRxp(P.ML, null); S.de = pd.de; S.ate = pd.ate }
       salva(); PERMSG = { tom: 'ok', t: okMsg }; SALVANDO = false;
       const pp = await window.fluxo.rxp(S.de, S.ate, true); P = pp; M = monta(pp, D); render();
@@ -651,7 +761,7 @@
     padrao() { if (!P || !P.ML || !P.ML.length) return; const pd = padraoRxp(P.ML, SD.per); S.de = pd.de; S.ate = pd.ate; PERMSG = null; salva(); recalcula() },
     defPer, autoPer,
     tg() { OPEN = !OPEN; const b = document.getElementById('rxp-tg'); if (b) { b.textContent = OPEN ? '▾' : '▸'; b.setAttribute('aria-expanded', OPEN) } VIEW.querySelectorAll('tr[data-sub]').forEach(r => r.classList.toggle('hidden', !OPEN)) },
-    sdIn, sdSalva, sdDesc, sdAb(o) { SDOPEN = !!o },
+    sdIn, sdSalva, sdDesc, sdModo, sdIniM, sdAb(o) { SDOPEN = !!o },
     xl, pdf,
     /* clicar num valor da tabela abre os lançamentos (pedido CT · V79): dr = abrir · dra = filtro de origem (T todas · P TOTVS · O Outras Fontes; pedido CW · V82) · drq = filtrar pelo texto */
     dr: abreLanc,

@@ -28,7 +28,7 @@ function monta({data,dark=false,oculto=false}){const els={},charts=[],cb=[],scro
  vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'js/core/periodo.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'js/modulos/dashboard.js'),'utf8'),ctx);
  ctx.dash=ctx.window.dash; // o código chama dash.os(...) pelo nome global, como no navegador
  const flush=()=>{while(pend.length)pend.shift()()},d=ctx.window.dash,w=n=>(...a)=>{const r=d[n](...a);flush();return r};
- return {dash:{t:w('t'),x:w('x'),f:w('f'),pd:w('pd'),cts:w('cts'),cto:w('cto'),calc:d.calc,abc:d.abc,fv:w('fv'),q:w('q'),fk:w('fk'),sm:w('sm'),o3:w('o3'),cl:w('cl'),rm:w('rm'),clr:w('clr'),dr:w('dr'),ford:w('ford'),ok:w('ok')},view,charts,st,els,scroll,mudou:()=>{cb.forEach(f=>f());flush()},txt:()=>view.innerHTML.replace(/<[^>]+>/g,'').replace(/&nbsp;|\u00a0/g,' ')};}
+ return {dash:{t:w('t'),x:w('x'),f:w('f'),pd:w('pd'),cts:w('cts'),cto:w('cto'),calc:d.calc,abc:d.abc,rxp:d.rxp,fv:w('fv'),q:w('q'),fk:w('fk'),sm:w('sm'),o3:w('o3'),cl:w('cl'),rm:w('rm'),clr:w('clr'),dr:w('dr'),ford:w('ford'),ok:w('ok')},view,charts,st,els,scroll,mudou:()=>{cb.forEach(f=>f());flush()},txt:()=>view.innerHTML.replace(/<[^>]+>/g,'').replace(/&nbsp;|\u00a0/g,' ')};}
 const linha=(side,d,nome,valor,conta,label='',kind='',hist,nat='',cls='')=>[side,d,nome,hist||nome,nat,valor,'','','',conta,label,kind,cls];
 const BASE_BD={v:2,f:1,hc:true,p:{},x:{},c:[{c:'123',n:'Principal'},{c:'456',n:'Obras'}],
  r:[linha('R','2026-10-01','Receita',1000.10,'123'),linha('R','2026-10-02','Receita',500.20,'456'),linha('P','2026-10-03','FORN X',100.30,'123','','','FORN X','2.0101','FORNECEDORES'),linha('P','2026-10-04','FORN Y',50.05,'456','','','FORN Y','2.0101','FORNECEDORES')],
@@ -444,4 +444,65 @@ test('BY · CURVA ABC: os rótulos viram Até 80% / Até 15% / Até 5% (peso de 
  assert.ok(!/até 80%|80% a 95%|acima de 95%/.test(d.h.replace(/title="[^"]*"/g,'')),'o texto visível não tem os nomes antigos');
  assert.ok(d.segs.every(s=>/ · Até (80|15|5)% do valor · /.test(s.title))&&/Classe B · Até 15% do valor/.test(d.segs[1].title),'dicas da barra');
  assert.ok(/\(até 80% do valor\)/.test(d.rows[0].title)&&/de 80% a 95% do valor/.test(d.rows[1].title)&&/últimos 5% do valor/.test(d.rows[2].title),'o comentário de cada classe (BP) continua dizendo o corte acumulado');
+});
+
+/* ---------- Pedido CY (V84) / CZ (V85): dash.rxp().saldos = o “= CAIXA TOTAL” da aba Saldos (conta corrente + Contamax + Aplicado), por conta e por mês ---------- */
+/* Base FICTÍCIA: três contas cadastradas (123, 456 e 789 sem lançamento), Contamax na conta 123 (aplicação, resgate e rendimento), CDB (que sai da conta corrente), transferência, saldo negativo em 456
+   e um mês sem nenhum lançamento (nov) entre out e dez. */
+const BASE_CY={v:2,f:1,hc:true,p:{'9.0001':'Transferência entre contas'},x:{},c:[{c:'123',n:'Principal'},{c:'456',n:'Obras'},{c:'789',n:'Sem lançamento'}],
+ r:[linha('R','2026-09-05','Receita',1000.10,'123'),linha('P','2026-09-20','FORN X',250.05,'123','','','FORN X','2.0101','FORNECEDORES'),linha('P','2026-09-12','FORN Y',80.20,'456','','','FORN Y','2.0101','FORNECEDORES'),
+  linha('P','2026-10-03','Aplicação CDB',200,'123','CDB'),linha('R','2026-10-09','Transferência',300.30,'456','','','Transferência','9.0001'),linha('P','2026-10-09','Transferência',300.30,'123','','','Transferência','9.0001'),
+  linha('P','2026-10-28','FORN Y',500.55,'456','','','FORN Y','2.0101','FORNECEDORES'),
+  linha('R','2026-10-06','Receita',1.15,'123'),linha('R','2026-10-07','Receita',0.57,'123'),   /* 1,15 × 100 e 0,57 × 100 dão 114,99999… e 56,99999… em ponto flutuante: o saldo tem de sair em centavos exatos */
+  linha('R','2026-12-02','Receita',700.07,'123'),linha('R','2026-12-10','Receita',0.01,'456'),linha('P','2026-12-11','FORN X',0.02,'456','','','FORN X','2.0101','FORNECEDORES')],
+ i:[linha('R','2026-09-10','CONTAMAX',400.40,'1231','Aplicação','ap'),linha('P','2026-10-15','CONTAMAX',150.15,'1231','Resgate','rs'),linha('R','2026-12-05','CONTAMAX',12.34,'1231','Rendimento','rd','RENDIMENTO RECEBIDO CONTAMAX'),
+  linha('R','2026-09-11','CDB',200,'1231','Aplicação','ap'),linha('R','2026-10-03','CDB',200,'1231','Aplicação','ap')]};
+const cent_=v=>Math.round(v*100);
+test('CY/CZ · dash.rxp().saldos: igual, mês a mês e conta a conta, ao “= CAIXA TOTAL” que a aba Saldos mostra na tela (conta corrente + Contamax + Aplicado em CDB), em centavos exatos',async()=>{
+ const m=monta({data:BASE_CY}),D=await m.dash.rxp({cliente:'Receita',contas:['123','456','789']});
+ assert.equal(D.ok,true);const S=D.saldos;assert.deepEqual(Object.keys(S),['2026-09','2026-10','2026-11','2026-12'],'do 1º ao último mês da base, sem buraco (nov não tem lançamento)');
+ m.dash.t('sal');
+ let cur='';const doTab=(mm,c)=>{if(cur!=mm){m.dash.f('M',mm.slice(5));cur=mm}const h=m.view.innerHTML,tr=h.match(new RegExp("<tr[^>]*dash\\.x\\('a_"+c+"'\\)[^>]*>([\\s\\S]*?)</tr>"));assert.ok(tr,'linha da conta '+c+' em '+mm+': '+h.slice(0,200));
+  const td=[...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x=>x[1].replace(/<[^>]+>/g,'').trim()),n=td.slice(-5).map(x=>Math.round(Number(x.replace(/^\+/,'').replace(/\./g,'').replace(',','.'))*100));return{cc:n[0],cmx:n[1],cash:n[2],ap:n[3],tot:n[4]}};
+ let achados=0;
+ for(const mm of ['2026-09','2026-10','2026-12']){for(const c of ['123','456']){const t=doTab(mm,c);assert.equal(cent_(S[mm][c]),t.tot,'caixa total da conta '+c+' em '+mm);assert.equal(t.cc+t.cmx,t.cash,'a tela fecha: conta corrente + Contamax');assert.equal(t.cash+t.ap,t.tot,'a tela fecha: saldo em C/C + Aplicado');if(c=='123')assert.ok(t.ap>0,'a conta 123 tem CDB aplicado: o caixa total não é o saldo em C/C');if(c=='123'&&mm!='2026-09')assert.notEqual(cent_(S[mm][c]),t.cash,'o saldo NÃO é mais o “= SALDO EM C/C” (pedido CZ)');achados++}}
+ assert.equal(achados,6);
+ /* esperado calculado à parte, direto das linhas acima (centavos), com a regra escrita aqui */
+ const esp=(c,mm)=>{let t=0;BASE_CY.r.filter(x=>x[9]==c&&x[1].slice(0,7)<=mm).forEach(x=>{t+=cent_(x[5])*(x[0]=='R'?1:-1)});BASE_CY.i.filter(x=>x[9].startsWith(c)&&x[1].slice(0,7)<=mm).forEach(x=>{t+=cent_(x[5])*(x[0]=='R'?1:-1)});return t};
+ for(const mm of Object.keys(S))for(const c of ['123','456'])assert.equal(cent_(S[mm][c]),esp(c,mm),'esperado '+c+' '+mm);
+ assert.equal(cent_(S['2026-09']['123']),cent_(1000.10-250.05+400.40+200),'set/123 = 1000,10 − 250,05 + Contamax 400,40 + CDB aplicado 200,00 (o que está investido também é caixa)');
+ assert.equal(S['2026-10']['123'],901.72,'out/123 = conta corrente 251,47 + Contamax 250,25 + CDB 400,00');assert.equal(S['2026-12']['123'],1614.13,'dez/123 = 951,54 + 262,59 + 400,00');assert.equal(S['2026-09']['123'],1350.45);
+ assert.equal(S['2026-11']['123'],S['2026-10']['123'],'mês sem lançamento repete o anterior');assert.equal(S['2026-11']['456'],S['2026-10']['456']);
+ assert.equal(S['2026-10']['456'],-280.45,'saldo negativo fica negativo (−80,20 + 300,30 − 500,55)');
+ assert.ok(!('789' in S['2026-09'])&&!('789' in S['2026-12']),'conta sem nenhum lançamento na base fica de fora (não tem saldo a mostrar)');
+ for(const mm of Object.keys(S))for(const c of Object.keys(S[mm]))assert.equal(Math.round(S[mm][c]*100)/100,S[mm][c],'centavos exatos '+mm+' '+c);
+});
+test('CY · dash.rxp().saldos: não depende do filtro Conta/Ano/Mês da tela nem muda o que já era devolvido (meses, cats); só as contas pedidas; sem contas, sem saldos',async()=>{
+ const m=monta({data:BASE_CY}),a=await m.dash.rxp({cliente:'Receita',contas:['123','456']}),J=x=>JSON.stringify(x);
+ m.dash.t('sal');m.dash.f('M','10');m.dash.t('exe');m.dash.f('CT','456');m.dash.f('Y','2026');
+ const b=await m.dash.rxp({cliente:'Receita',contas:['123','456']});assert.equal(J(b.saldos),J(a.saldos),'o saldo não segue o filtro da tela');
+ assert.equal(J(b.meses),J(a.meses));assert.equal(J(b.cats),J(a.cats));assert.equal(b.ate,'2026-12-11','o último mês vai até a última data da base');
+ const c=await m.dash.rxp({cliente:'Receita',contas:['456']});assert.deepEqual(Object.keys(c.saldos['2026-09']),['456'],'só as contas pedidas');
+ assert.equal(J((await m.dash.rxp({cliente:'Receita'})).saldos),'{}','sem contas informadas: sem saldos');
+});
+test('CY · dash.rxp().saldos: código — só calcula (sem valor ou conta escritos, sem gravar nem ler de fora)',()=>{
+ const src=fs.readFileSync(path.join(root,'js/modulos/dashboard.js'),'utf8'),i=src.indexOf('pedido CY · V84 / CZ · V85: o saldo de cada conta ao fim de cada mês'),bloco=src.slice(i,src.indexOf('return{ok:true,vazio:false,ate:maxD()',i));
+ assert.ok(i>0&&bloco.length>200);assert.ok(!/localStorage|\.from\(|\.insert\(|\.upsert\(|fetch\(/.test(bloco),'só calcula');assert.ok(!/\b\d{3,}\b/.test(bloco.replace(/\b(100|1000)\b/g,'')),'nenhum saldo ou conta escritos no código');
+});
+test('CY · dash.rxp().saldos: meses de 1 dígito e virada do ano (jul → out; nov → fev), sem pular nem repetir mês',async()=>{
+ const J=x=>JSON.stringify(x),base=(r)=>({v:2,f:1,hc:true,p:{},x:{},c:[{c:'123',n:'Principal'}],r,i:[]});
+ const a=await monta({data:base([linha('R','2026-07-01','Receita',10.10,'123'),linha('R','2026-10-01','Receita',5.05,'123')])}).dash.rxp({cliente:'Receita',contas:['123']});
+ assert.equal(J(Object.keys(a.saldos)),J(['2026-07','2026-08','2026-09','2026-10']),'os meses 08 e 09 existem (um dígito não quebra a lista)');assert.equal(J(Object.values(a.saldos).map(x=>x['123'])),J([10.10,10.10,10.10,15.15]));
+ const b=await monta({data:base([linha('R','2026-11-10','Receita',100,'123'),linha('P','2027-02-03','FORN X',30,'123','','','FORN X','2.0101','FORNECEDORES')])}).dash.rxp({cliente:'Receita',contas:['123']});
+ assert.equal(J(Object.keys(b.saldos)),J(['2026-11','2026-12','2027-01','2027-02']),'virada do ano: dez → jan');assert.equal(J(Object.values(b.saldos).map(x=>x['123'])),J([100,100,100,70]));
+});
+test('CZ · dash.rxp().saldos = CAIXA TOTAL: aplicar na CDB / Compromissada tira da conta corrente e põe no Aplicado (o total não muda); o rendimento e o resgate seguem a conta; sem aba INVESTIMENTO é a conta corrente',async()=>{
+ const base=(r,i)=>({v:2,f:1,hc:true,p:{},x:{},c:[{c:'123',n:'Principal'}],r,i});
+ const a=await monta({data:base([linha('R','2026-09-01','Receita',1000,'123'),linha('P','2026-10-05','Aplicação CDB',300,'123','CDB'),linha('P','2026-11-03','Aplicação Compromissada',200,'123','COMPROMISSADA'),linha('R','2026-12-04','Resgate CDB',100,'123','CDB')],
+  [linha('R','2026-10-05','CDB',300,'1231','Aplicação','ap'),linha('R','2026-11-03','COMPROMISSADA',200,'1231','Aplicação','ap'),linha('R','2026-11-30','CDB',5.55,'1231','Rendimento','rd','RENDIMENTO'),linha('P','2026-12-04','CDB',100,'1231','Resgate','rs')])}).dash.rxp({cliente:'Receita',contas:['123']});
+ assert.equal(JSON.stringify(Object.values(a.saldos).map(x=>x['123'])),JSON.stringify([1000,1000,1005.55,1005.55]),'set 1000 · out: aplicou 300 (cc 700 + CDB 300 = 1000) · nov: +200 Compromissada (cc 500, aplicado 500) e +5,55 de rendimento = 1005,55 · dez: o resgate de 100 volta para a conta e sai do aplicado (o total não muda)');
+ const b=await monta({data:base([linha('R','2026-09-01','Receita',1000,'123'),linha('P','2026-10-05','FORN X',250.5,'123','','','FORN X','2.0101','FORNECEDORES')],[])}).dash.rxp({cliente:'Receita',contas:['123']});
+ assert.equal(JSON.stringify(Object.values(b.saldos).map(x=>x['123'])),JSON.stringify([1000,749.5]),'sem a aba INVESTIMENTO o caixa total é a conta corrente');
+ const c=await monta({data:base([linha('R','2026-09-01','Receita',1000,'123')],[linha('R','2026-09-02','CDB',50,'9991','Aplicação','ap')])}).dash.rxp({cliente:'Receita',contas:['123']});
+ assert.equal(c.saldos['2026-09']['123'],1000,'aplicação de OUTRA conta (prefixo 999) não entra');
 });

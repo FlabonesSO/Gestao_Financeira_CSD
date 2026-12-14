@@ -53,7 +53,8 @@
    e a exportação mostram só os fornecedores da classe; clicar de novo, no “✕” da etiqueta, em área vazia ou Esc desfaz. A curva em si não muda com a escolha (nem com o fornecedor escolhido): veja abcKs.
    Pedido BY (aba Saída · Fornecedores): (1) os três nomes da CURVA ABC passam a “Até 80%”, “Até 15%” e “Até 5%” (o peso de cada classe no valor: A = 80, B = 95 − 80, C = 100 − 95; os cortes e o cálculo não mudaram);
    (2) a tabela CATEGORIA TIPO abre ordenada pela coluna TOTAL, do MAIOR para o MENOR (empate: nome), também nos fornecedores de uma categoria aberta; o ⇅ de qualquer coluna escolhe outra ordem e, depois de maior→menor e menor→maior,
-   volta a esta; (3) cada mês e o TOTAL ganham, ao lado, uma coluna “% MÊS” / “% TOTAL” com o PESO da linha: valor ÷ total da coluna (a linha Total soma 100,0%), calculado em CENTAVOS inteiros sobre os mesmos valores mostrados, com 1 casa. */
+   volta a esta; (3) cada mês e o TOTAL ganham, ao lado, uma coluna “% MÊS” / “% TOTAL” com o PESO da linha: valor ÷ total da coluna (a linha Total soma 100,0%), calculado em CENTAVOS inteiros sobre os mesmos valores mostrados, com 1 casa.
+   Pedido CY (V84): window.dash.rxp() passa a devolver também `saldos` = o “= CAIXA TOTAL” (conta corrente + Contamax + Aplicado em CDB e Compromissada, a mesma conta da aba Saldos; pedido CZ · V85: era o “= SALDO EM C/C” na V84, sem o que está aplicado) de cada conta ao fim de cada mês da base; o relatório Realizado x Projetado usa esse saldo quando o administrador escolhe “Saldo do Dashboard”. Nada muda nas telas do Dashboard. */
 (() => {
  'use strict';
  const VIEW=document.querySelector('[data-view="dash"]'),KEY='csd_dash_v4',INV=['CDB','COMPROMISSADA','CONTAMAX'],
@@ -833,7 +834,8 @@
       SAÍDAS   = só o que a aba Saída · Fornecedores conta (FOR), e só das contas informadas (o código da conta é comparado só pelos dígitos, sem zeros à esquerda). Sem cliente ou sem contas, o filtro correspondente não se aplica.
     Devolve { ok, vazio, ate: última data da base, em: publicada em, meses: { 'AAAA-MM': { ent, sai, nEnt, nSai } }, cats: { 'AAAA-MM': { categoria: saída } }, plano: [categorias do Plano],
               lanc: [{ t: 'ent'|'sai', m: 'AAAA-MM', d: data, f: cliente/fornecedor, h: histórico, ti: título, pa: parcela, tp: TP, c: categoria do Plano, co: conta, bk: banco, v: valor da base }] (pedido CT · V79: os lançamentos contados acima),
-              fonte: { cliente, contas: [{ c, achou: tem lançamento nessa conta na base }], nEnt: nº de entradas do cliente na base, nSai: nº de saídas de fornecedores nas contas, hcv: a base tem a coluna CLASSIFICACAO } }.
+              fonte: { cliente, contas: [{ c, achou: tem lançamento nessa conta na base }], nEnt: nº de entradas do cliente na base, nSai: nº de saídas de fornecedores nas contas, hcv: a base tem a coluna CLASSIFICACAO },
+              saldos: { 'AAAA-MM': { conta: “= CAIXA TOTAL” da aba Saldos (conta corrente + Contamax + Aplicado) ao fim do mês } } (pedido CY · V84, CAIXA TOTAL desde o CZ · V85: do 1º ao último mês da base, só as contas que têm lançamento na base; independe do cliente e do filtro de saídas) }.
     Os meses são os que a base cobre (mesma lista do relatório). Sem permissão do dashboard ou com erro, { ok:false, erro/motivo }. */
  async function rxpCarga(c){const r=await c.from(TB).select('dados,arquivo,atualizado_em').eq('id',1).maybeSingle();if(r.error)throw r.error;const d=r.data;
   if(d&&d.dados&&d.dados.r&&d.dados.r.length&&d.atualizado_em!=NST){NST=d.atualizado_em;NUV=fdh(d.atualizado_em)+(d.arquivo?' · '+d.arquivo:'');aplica(d.dados);PUB=NST;try{localStorage.setItem(KEY,JSON.stringify(d.dados))}catch(e){}}}
@@ -854,7 +856,15 @@
     else if(okS(r)){b.sai+=r[5];b.nSai++;nSai++;const g=cats[m]??={},t=cat(r);g[t]=(g[t]||0)+r[5];lc(r,'sai',m)}});
    Object.values(meses).forEach(b=>{b.ent=r2(b.ent);b.sai=r2(b.sai)});
    Object.values(cats).forEach(g=>Object.keys(g).forEach(k=>{g[k]=r2(g[k])}));
-   return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,lanc,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
+   /* pedido CY · V84 / CZ · V85: o saldo de cada conta ao fim de cada mês, o mesmo número da coluna “= CAIXA TOTAL” da aba Saldos (CONTA CORRENTE = soma de TODOS os lançamentos da conta, entradas, saídas, aplicações e transferências, desde o começo da base,
+      + a posição do CONTAMAX + o APLICADO em CDB e Compromissada: toda linha da aba INVESTIMENTO da conta, na mesma regra do prefixo da conta; o pedido CZ trocou o “= SALDO EM C/C” da V84 por este, porque o que está investido também é caixa do Consórcio). Independe do filtro Conta e do período da tela; vem em centavos inteiros (a soma de decimais em ponto flutuante deixa resíduo). Todos os meses do 1º ao último da base (mês sem lançamento repete o anterior);
+      conta sem nenhum lançamento na base fica de fora (não tem saldo a mostrar). O último mês vai até a última data da base. */
+   const saldos={},ck=[...new Set(cts)],mk=Object.keys(meses).sort(),prox=m=>m.slice(5)=='12'?(+m.slice(0,4)+1)+'-01':m.slice(0,5)+String(+m.slice(5)+1).padStart(2,'0');
+   if(mk.length&&ck.length){const nt={},ac={};ck.forEach(k=>{nt[k]={};ac[k]=0});
+    RA.forEach(r=>{const g=nt[nc(r[9])];if(g){const m=mes(r[1]);g[m]=(g[m]||0)+Math.round(sv(r)*100)}});
+    IV0.forEach(r=>{const c=nc(r[9]);ck.forEach(k=>{if(c.startsWith(k)){const m=mes(r[1]);nt[k][m]=(nt[k][m]||0)+Math.round(sv(r)*100)}})});
+    for(let m=mk[0];m<=mk[mk.length-1];m=prox(m)){const q={};ck.forEach(k=>{ac[k]+=nt[k][m]||0;if(achou[k])q[k]=r2(ac[k]/100)});saldos[m]=q}}
+   return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,lanc,saldos,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
     fonte:{cliente:o.cliente||'',contas:(o.contas||[]).map(x=>({c:x,achou:!!achou[nc(x)]})),nEnt,nSai,hcv:!!HCV}}}
   finally{R=r0;IV=i0}}
  window.dash={rxp:rxpLe,confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},

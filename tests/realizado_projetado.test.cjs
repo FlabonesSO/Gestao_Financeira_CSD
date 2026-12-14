@@ -44,7 +44,7 @@ test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depoi
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v82">/);
+  assert.match(h, /<meta name="csd-build" content="v85">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -129,9 +129,12 @@ function loadDash({ dados = DADOS() } = {}) {
 }
 /* V81: o período é PRÓPRIO do relatório. Nos testes antigos o administrador já "definiu" set–dez no registro dos saldos (rxp_saldos.per), como a Programação publicava; `perDef: null` = nada definido (vale o padrão automático, a partir de out) */
 const PER_DEF = () => ({ de: '2026-09', ate: '2026-12', em: '2026-11-09T10:00:00Z' });
-function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = {}, hoje, admin = false, saldos = SALDOS, perDef, lerErro = null, gravarErro = null } = {}) {
+/* V83 (pedido CX): reg = campos extras do registro rxp_saldos (modo, iniM); saida = carrega o gerador de Excel de verdade (JSZip + xlsx_pro/xlsx_rel) e um jsPDF de mentira que só anota o que recebe */
+function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = {}, hoje, admin = false, saldos = SALDOS, perDef, lerErro = null, gravarErro = null, reg = {}, saida = false } = {}) {
   if (perDef === undefined) perDef = PER_DEF();
-  const els = {}, charts = [], neg = [], modal = { h: '', n: 0 }, dl = { n: 0, t: '', x: '', fn: null }, store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos || perDef ? { v: 1, s: dup(saldos || {}), ...(perDef ? { per: dup(perDef) } : {}) } : null }, campos = {};
+  const els = {}, charts = [], neg = [], modal = { h: '', n: 0 }, dl = { n: 0, t: '', x: '', fn: null }, store = { ...ls }, scroll = [], B = { ler: 0, gravadas: [], dados: saldos || perDef || Object.keys(reg).length ? { v: 1, s: dup(saldos || {}), ...(perDef ? { per: dup(perDef) } : {}), ...dup(reg) } : null }, campos = {},
+    saved = [], pdfLog = { text: [], body: null, head: null };
+  class PdfFalso { constructor() { this.internal = { pageSize: { getWidth: () => 842, getHeight: () => 595 } } } setFontSize() { return this } setTextColor() { return this } text(t) { pdfLog.text.push(String(t)); return this } addImage() { return this } addPage() { return this } autoTable(o) { pdfLog.body = o.body; pdfLog.head = o.head; return this } output() { return new ArrayBuffer(8) } }
   let html = ''; const view = { dataset: {}, classList: { contains: () => false, add() { }, remove() { } } };
   Object.defineProperty(view, 'innerHTML', { get: () => html, set: v => { html = v; for (const k of Object.keys(campos)) delete campos[k] } });   /* redesenhar a tela cria campos novos, como no navegador */
   const unesc = v => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -144,10 +147,11 @@ function loadRxp({ perms = ['rxp.ver', 'dash.ver', 'fluxo.ver'], fx, dash, ls = 
       gravar: async (k, d, a) => { assert.equal(k, 'rxp_saldos', 'o módulo só grava a chave dos saldos'); if (gravarErro) throw new Error(gravarErro); B.gravadas.push({ k, d: dup(d), a }); B.dados = dup(d); return { atualizado_em: '2026-12-08T11:00:00Z' } } },
     Chart: Object.assign(function (el, cfg) { charts.push({ el, cfg }); this.destroy = () => { }; this.toBase64Image = () => 'data:image/png;base64,AAAA' }, { defaults: { color: '#000', font: { family: 'x' } } }),
     ...(hoje ? { Date: relogio(hoje) } : {}),
+    ...(saida ? { JSZip: require('../js/vendor/jszip.min.js'), saveAs: async (n, b) => { saved.push({ n, b }) }, jspdf: { jsPDF: PdfFalso }, LOGO: '', LR: 1 } : {}),
     mo: h => { modal.h = h; modal.n++ }, closeMd() { }, dlg: (t, x, fn) => { dl.t = t; dl.x = x; dl.fn = fn; dl.n++ },   /* a janela de lançamentos (pedido CT): mo() do usuarios.js */
     negado: m => neg.push(m && m.id), MODS: [{ id: 'dash' }, { id: 'rxp', nome: 'Realizado x Projetado', perm: 'rxp.ver' }] };
-  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/core/lancamentos_origem.js'), ctx); vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
-  return { rxp: ctx.window.rxp, view, charts, neg, modal, dl, store, ctx, els, B, campo, campos: () => view.querySelectorAll('input[data-sd]') };
+  vm.createContext(ctx); vm.runInContext(ler('js/core/periodo.js'), ctx); vm.runInContext(ler('js/core/lancamentos_origem.js'), ctx); if (saida) { vm.runInContext(ler('js/core/xlsx_pro.js'), ctx); vm.runInContext(ler('js/core/xlsx_rel.js'), ctx) } vm.runInContext(ler('js/modulos/realizado_projetado.js'), ctx);
+  return { rxp: ctx.window.rxp, view, charts, neg, modal, dl, store, ctx, els, B, campo, saved, pdfLog, campos: () => view.querySelectorAll('input[data-sd]') };
 }
 const relogio = d => class extends Date { constructor(...a) { if (a.length) super(...a); else super(d + 'T12:00:00') } static now() { return new Date(d + 'T12:00:00').getTime() } };
 
@@ -309,7 +313,7 @@ test('CN/CP · sem saldo inicial lançado na Programação: só o saldo PROJETAD
 });
 /* ---------- 6) tela ---------- */
 async function abre(opts = {}) {
-  const { fx } = loadFluxo(opts.f), { dash } = loadDash(opts.d), t = loadRxp({ fx, dash, perms: opts.perms, ls: opts.ls, hoje: opts.hoje || HOJE, admin: !!opts.admin, ...('saldos' in opts ? { saldos: opts.saldos } : {}), lerErro: opts.lerErro, gravarErro: opts.gravarErro, ...('perDef' in opts ? { perDef: opts.perDef } : {}) });
+  const { fx } = loadFluxo(opts.f), { dash } = loadDash(opts.d), t = loadRxp({ fx, dash, perms: opts.perms, ls: opts.ls, hoje: opts.hoje || HOJE, admin: !!opts.admin, ...('saldos' in opts ? { saldos: opts.saldos } : {}), lerErro: opts.lerErro, gravarErro: opts.gravarErro, ...('perDef' in opts ? { perDef: opts.perDef } : {}), reg: opts.reg, saida: opts.saida });
   await t.rxp.show();
   return { ...t, fx, dash, html: () => t.view.innerHTML };
 }
@@ -831,7 +835,7 @@ test('CV · V81 · código: o relatório não segue mais o período da Programa�
   const cod = ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(ler('js/modulos/realizado_projetado.js'), /const PADRAO_INI = '2026-10', PADRAO_N = 4;/); assert.ok(!/\bp\.pub\b|\bP\.padrao\b|\bp\.padrao\b/.test(cod), 'sem o período publicado nem o padrão da Programação');
   assert.match(cod, /const LS = 'csd_rxp_v1', LSV = 2;/); assert.match(cod, /rxp_saldos\.per|\bper: nova\b/); assert.ok(/PERM\.admin \|\| SALVANDO/.test(cod), 'gravaPer confere o administrador');
-  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('?v=20261212-dc"'), f); assert.equal((idx.match(/\?v=20261212-dc"/g) || []).length, 7, 'V82: os 5 de sempre + fluxo_modelo.js + lancamentos_origem.js');
+  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('js/' + (f == 'permissoes' || f == 'main' ? 'core/' : 'modulos/') + f + '.js?v=20261212-df"'), f); assert.equal((idx.match(/\?v=20261212-df"/g) || []).length, 7, 'V85: os 5 de sempre + fluxo_modelo.js + lancamentos_origem.js (o teste da V82 exige o mesmo sufixo nos 3 da Programação)'); assert.ok(!/\?v=20261212-de"/.test(idx), 'nenhum sufixo da V84 sobrou');
   assert.match(ler('supabase/rxp-saldos.sql'), /per: \{ de, ate, em \}|rxp_saldos/);
 });
 
@@ -858,4 +862,298 @@ test('CW (3)(5) · Projetado: Outras Fontes e TOTVS com o mesmo fornecedor, data
   const t = await abre({ f: { pub } }), M = t.rxp._modelo(), fo = 'c' + M.cats.findIndex(c => c.k == 'Folha e Benefícios');
   t.rxp.dr('P', fo, 0); const h = t.modal.h, ls = tabLinhas(h); assert.equal(ls.length, 2); assert.deepEqual(ls.map(c => c.at(-1)).sort(), ['Outras Fontes', 'TOTVS']); assert.ok(ls.every(c => c[1] == 'FORN A' && c[0] == '10/09/2026' && c[5] != ''));
   assert.match(h, /✔ confere com a tabela/, 'a soma das duas bate com a célula do Projetado (que sempre somou as duas)'); assert.match(h, /total <b class="tabular-nums[^"]*">-200\.000,20<\/b>/);
+});
+
+/* =====================================================================================================================================================================
+   V83 · pedido CX — “só o saldo inicial”: o administrador digita o saldo de banco com que as projeções começam (ex.: out/2026 = fim de set/2026, nas duas contas) e o saldo realizado dos meses seguintes
+   varia pelo SALDO ACUMULADO (= SALDO INICIAL + SALDO DO PERÍODO); o SALDO INICIAL do mês seguinte é o SALDO ACUMULADO do mês anterior; o gráfico “Saldo de Caixa Acumulado” acompanha.
+   Dados FICTÍCIOS (os mesmos de cima, mais minipreços sintéticos para a virada de ano), inclusive a ND de setembro paga em dezembro. O esperado é calculado AQUI, em centavos inteiros, direto das linhas do Dashboard.
+   ===================================================================================================================================================================== */
+const encadeia = (ini0, meses) => { let a = cents(ini0); const o = {}; meses.forEach(m => { const i = a; a += cents(EXP.ent[m]) - cents(EXP.sai[m]); o[m] = { ini: i / 100, acc: a / 100 } }); return o };
+const INI0 = r2(SALDOS['2026-09'][PRINC] + SALDOS['2026-09'][BEOP]), E3 = encadeia(INI0, ['2026-10', '2026-11', '2026-12']), RXI = { modo: 'ini', iniM: '2026-10' };
+test('CX · modelo: só o saldo inicial → SALDO ACUMULADO = inicial + saldo do período e o SALDO INICIAL do mês seguinte é o acumulado do anterior (tabela e gráfico); o saldo digitado dos outros meses não vale; a ND de setembro paga em dezembro entra em dezembro', async () => {
+  const { rxp, P, D } = await modelo(), M = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS, ...RXI });
+  assert.equal(M.modo, 'ini'); assert.equal(M.saldos.modo, 'ini'); assert.equal(M.saldos.iniM, '2026-10'); assert.equal(M.saldos.iniAnt, '2026-09'); assert.equal(M.saldos.iniV, INI0); assert.deepEqual(arr(M.saldos.antes), ['2026-09'], 'set é anterior ao saldo inicial: fica sem saldo'); assert.deepEqual(arr(M.saldos.falta), []); assert.equal(M.saldos.antPrecisa, false);
+  assert.deepEqual(arr(M.lin.acc.R), [null, E3['2026-10'].acc, E3['2026-11'].acc, E3['2026-12'].acc], 'saldo acumulado realizado encadeado'); assert.deepEqual(arr(M.lin.ini.R), [null, INI0, E3['2026-10'].acc, E3['2026-11'].acc], 'o inicial do mês seguinte é o acumulado do anterior');
+  [1, 2, 3].forEach(i => { assert.equal(r2(M.lin.ini.R[i] + M.lin.sal.R[i]), M.lin.acc.R[i], 'inicial + saldo do período = acumulado ' + MS[i]); if (i < 3) assert.equal(M.lin.ini.R[i + 1], M.lin.acc.R[i]) });
+  assert.deepEqual(arr(M.G.saldoR), arr(M.lin.acc.R), 'o gráfico Saldo de Caixa Acumulado recebe o mesmo saldo da tabela'); assert.deepEqual(arr(M.G.saldoP), MS.map(m => EXP.accP[m]), 'o projetado continua o da Programação');
+  assert.notEqual(M.lin.acc.R[1], r2(SALDOS['2026-10'][PRINC] + SALDOS['2026-10'][BEOP]), 'o fechamento digitado de out NÃO é usado neste modo'); assert.equal(M.lin.acc.T.R, E3['2026-12'].acc, 'Total acumulado = o do último mês'); assert.equal(M.lin.acc.T.P, EXP.accP['2026-12']); assert.equal(M.lin.ini.T.R, null, 'o 1º mês com realizado (set) é anterior ao saldo inicial');
+  assert.deepEqual(arr(M.mes.map(x => x.acc == null ? 0 : 1)), [0, 1, 1, 1]); assert.equal(M.mes[3].parcial, true, 'dezembro segue parcial: o saldo vai só até o que o Dashboard tem');
+  const nd = M.cats.find(c => c.k == 'Nota de Débito'); assert.equal(nd.P[0], -12345.67, 'projetada em setembro'); assert.equal(nd.R[0], 0); assert.equal(nd.R[3], -12345.67, 'realizada em dezembro'); assert.equal(M.lin.sai.R[3], -62345.67); assert.equal(M.lin.acc.R[3], r2(E3['2026-11'].acc + 100000 - 62345.67), 'o saldo de dezembro já tem a ND paga');
+  const M0 = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS }); assert.equal(M0.modo, 'mes', 'sem modo = o de cada mês'); assert.deepEqual(arr(M0.lin.acc.R), MS.map(m => EXP.acc[m]), 'e nada mudou nele'); assert.equal(M0.saldos.iniV, null);
+  const M1 = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS, modo: 'mes', iniM: '2026-10' }); assert.deepEqual(arr(M1.lin.acc.R), arr(M0.lin.acc.R), 'iniM sem modo ini é ignorado');
+});
+test('CX · modelo: período que começa DEPOIS do saldo inicial (o encadeamento passa por meses fora da tela) e período antes dele', async () => {
+  const { fx, dash, rxp } = await (async () => { const { fx } = loadFluxo(), { dash } = loadDash(), { rxp } = loadRxp({ fx, dash }); return { fx, dash, rxp } })(), D = await dash.rxp(FILTRO);
+  const P2 = await fx.rxp('2026-11', '2026-12'), M2 = rxp.calc(P2, D, { hoje: HOJE, saldos: SALDOS, ...RXI });
+  assert.deepEqual(arr(M2.lin.ini.R), [E3['2026-10'].acc, E3['2026-11'].acc], 'nov começa no acumulado de out, que não está na tela'); assert.deepEqual(arr(M2.lin.acc.R), [E3['2026-11'].acc, E3['2026-12'].acc]); assert.equal(M2.lin.ini.T.R, E3['2026-10'].acc); assert.deepEqual(arr(M2.saldos.antes), []);
+  const P3 = await fx.rxp('2026-09', '2026-10'), M3 = rxp.calc(P3, D, { hoje: HOJE, saldos: SALDOS, modo: 'ini', iniM: '2026-11' });
+  assert.deepEqual(arr(M3.lin.acc.R), [null, null], 'nenhum mês é de nov em diante'); assert.deepEqual(arr(M3.saldos.antes), ['2026-09', '2026-10']); assert.equal(M3.lin.acc.T.R, null);
+});
+/* minipreços sintéticos (sem Programação nem Dashboard): só o que o encadeamento precisa */
+const miniP = ms => ({ meses: ms, R: { CT: [], cat: {}, ini: ms.map(() => null), ent: ms.map(() => 0), sai: ms.map(() => 0), sal: ms.map(() => 0), acc: ms.map(() => null) } });
+const miniD = meses => ({ meses, cats: {}, ate: '2027-02-28', plano: [] });
+test('CX · encadeamento: vira o ano (dez → jan), centavos exatos, para no primeiro mês sem realizado e não pula mês faltando no meio', async () => {
+  const { rxp } = await modelo(), s = { '2026-11': { [PRINC]: 1000.1, [BEOP]: 2000.2 } }, ms = ['2026-12', '2027-01', '2027-02', '2027-03'];
+  const D = miniD({ '2026-12': { ent: 100.1, sai: 50.2 }, '2027-01': { ent: 0.2, sai: 0.1 }, '2027-02': { ent: 10, sai: 0 } }), M = rxp.calc(miniP(ms), D, { hoje: '2027-02-20', saldos: s, modo: 'ini', iniM: '2026-12' });
+  assert.deepEqual(arr(M.lin.ini.R), [3000.3, 3050.2, 3050.3, null]); assert.deepEqual(arr(M.lin.acc.R), [3050.2, 3050.3, 3060.3, null], 'jan → fev passa pela virada do ano sem erro de centavo; mar sem realizado = –');
+  assert.equal(M.lin.acc.T.R, 3060.3); assert.equal(M.lin.ini.T.R, 3000.3);
+  const B = rxp.calc(miniP(ms), miniD({ '2026-12': { ent: 100.1, sai: 50.2 }, '2027-02': { ent: 10, sai: 0 } }), { hoje: '2027-02-20', saldos: s, modo: 'ini', iniM: '2026-12' });
+  assert.deepEqual(arr(B.lin.acc.R), [3050.2, null, null, null], 'mês sem nada no Dashboard quebra a cadeia: os seguintes ficam –, em vez de herdar um saldo errado');
+  const neg = rxp.calc(miniP(ms), D, { hoje: '2027-02-20', saldos: { '2026-11': { [PRINC]: -500, [BEOP]: 100 } }, modo: 'ini', iniM: '2026-12' }); assert.equal(neg.lin.ini.R[0], -400, 'saldo inicial negativo vale'); assert.equal(neg.lin.acc.R[0], -350.1);
+});
+test('CX · saldo inicial incompleto ou fora do lugar: uma conta só, mês de início inválido (vale o 1º do período), início depois do fim do período, base do Dashboard que acaba no meio', async () => {
+  const { rxp, P, D } = await modelo(), um = rxp.calc(P, D, { hoje: HOJE, saldos: { '2026-09': { [PRINC]: 1 } }, ...RXI });
+  assert.equal(um.saldos.iniV, null); assert.deepEqual(arr(um.saldos.iniFalta), [BEOP]); assert.ok(um.lin.acc.R.every(v => v == null), 'sem as duas contas não há saldo'); assert.equal(um.saldos.algum, true);
+  assert.equal(um.saldos.antPrecisa, false, 'neste modo o mês anterior ao período não é cobrado'); const so11 = rxp.calc(P, D, { hoje: HOJE, saldos: { '2026-11': { [PRINC]: 1, [BEOP]: 2 } }, ...RXI }); assert.equal(so11.saldos.algum, false, 'saldo digitado em OUTRO mês não é saldo inicial'); assert.equal(so11.saldos.antPrecisa, false);
+  const vazio = rxp.calc(P, D, { hoje: HOJE, saldos: {}, ...RXI }); assert.equal(vazio.saldos.algum, false); assert.ok(vazio.lin.acc.R.every(v => v == null)); assert.ok(vazio.lin.ini.R.every(v => v == null));
+  const ruim = rxp.calc(P, D, { hoje: HOJE, saldos: { '2026-08': SALDOS['2026-08'] }, modo: 'ini', iniM: '2026-13' }); assert.equal(ruim.saldos.iniM, '2026-09', 'início inválido = 1º mês do período'); assert.equal(ruim.lin.ini.R[0], r2(SALDOS['2026-08'][PRINC] + SALDOS['2026-08'][BEOP]));
+  const sem = rxp.calc(P, D, { hoje: HOJE, saldos: { '2026-08': SALDOS['2026-08'] }, modo: 'ini' }); assert.equal(sem.saldos.iniM, '2026-09'); assert.equal(sem.lin.ini.R[0], ruim.lin.ini.R[0]);
+  const longe = rxp.calc(P, D, { hoje: HOJE, saldos: { '2027-02': { [PRINC]: 5, [BEOP]: 6 } }, modo: 'ini', iniM: '2027-03' }); assert.ok(longe.lin.acc.R.every(v => v == null)); assert.deepEqual(arr(longe.saldos.antes), MS);
+  const curto = await modelo({ hoje: '2026-10-20', d: { dados: { ...DADOS(), r: DADOS().r.filter(r => r[1] <= '2026-10-31') } } }), mc = curto.rxp.calc(curto.P, curto.D, { hoje: '2026-10-20', saldos: SALDOS, ...RXI });
+  assert.deepEqual(arr(mc.lin.acc.R.map(v => v == null)), [true, false, true, true], 'a base do Dashboard vai só até out: nov e dez ficam sem saldo (nada é inventado)'); assert.equal(mc.mes[1].parcial, true);
+});
+
+/* ---------- tela: o quadro do administrador, salvar, quem não é administrador ---------- */
+const selIni = h => (/<select id="rxp-sd-inim"[\s\S]*?<\/select>/.exec(h) || [''])[0];   /* só o seletor do saldo inicial: o De/Até do período também tem <option selected> */
+const radio = (h, v) => new RegExp('id="rxp-sd-modo-' + v + '" value="' + v + '" checked').test(h);
+test('CX · quadro: opção “Digitar só o saldo inicial” (padrão continua “cada mês”); escolher é rascunho — nada é gravado nem recalculado até “Salvar saldos”; o mês do saldo inicial pode ser trocado; “Descartar” volta', async () => {
+  const t = await abre({ admin: true, perDef: null }), q0 = t.html();
+  assert.ok(radio(q0, 'mes') && !radio(q0, 'ini'), 'abre no modo de cada mês'); assert.match(q0, /Digitar o saldo de cada mês<\/b><span class="block[^>]*>o fechamento de cada mês, como antes/); assert.match(q0, /Digitar só o saldo inicial<\/b><span class="block[^>]*>os meses seguintes variam pelo SALDO ACUMULADO/); assert.match(q0, /<fieldset id="rxp-sd-modo"[^>]*><legend class="sr-only">Como lançar o saldo bancário real<\/legend>/);
+  assert.match(q0, /💰 Saldo bancário real \(fechamento do mês\)/); assert.equal(t.campos().length, 8, '4 linhas (set + out a dez) × 2 contas'); assert.ok(!/id="rxp-sd-inim"/.test(q0)); assert.ok(!/id="rxp-dica-saldo"/.test(q0));
+  t.rxp.sdModo('ini'); const q1 = t.html();
+  assert.ok(radio(q1, 'ini') && !radio(q1, 'mes')); assert.equal(t.B.gravadas.length, 0, 'só escolher não grava'); assert.equal(t.rxp._modelo().modo, 'mes', 'nem recalcula a tela'); assert.match(q1, /Escolha feita: clique em “Salvar saldos” para valer para todos os usuários\./);
+  assert.match(q1, /💰 Saldo bancário real \(saldo inicial\)/); assert.match(q1, /saldo inicial de out\/2026 digitado/); assert.match(q1, /<select id="rxp-sd-inim"[^>]*onchange="rxp\.sdIniM\(this\.value\)">/); assert.match(selIni(q1), /<option value="2026-10" selected>out\/2026<\/option>/); assert.match(q1, /= saldo de banco no fim de set\/2026/);
+  assert.deepEqual(t.campos().map(c => [c.dataset.m, c.dataset.c]), [['2026-09', PRINC], ['2026-09', BEOP]], 'uma linha só: o fechamento do mês anterior ao saldo inicial'); assert.equal(t.campo(idc('2026-09', PRINC)).value, brn(SALDOS['2026-09'][PRINC]), 'o que já estava digitado para set aparece');
+  assert.match(q1, /id="rxp-sdt-2026-09">2\.150\.000,15</); assert.match(q1, /aria-label="Saldo inicial de out\/2026 \(fim de set\/2026\) da conta Principal 13010565"/); assert.match(q1, /Os meses seguintes são <b>calculados<\/b>: SALDO ACUMULADO = SALDO INICIAL \+ SALDO DO PERÍODO/);
+  const opts = [...q1.match(/<select id="rxp-sd-inim"[\s\S]*?<\/select>/)[0].matchAll(/<option value="([^"]+)"/g)].map(m => m[1]); assert.deepEqual(opts, MS, 'os meses da Programação');
+  t.rxp.sdIniM('x'); t.rxp.sdIniM('2026-13'); assert.match(selIni(t.html()), /<option value="2026-10" selected>/, 'mês inválido é ignorado'); assert.ok(!/2026-13|value="x"/.test(selIni(t.html())), 'e não vira opção');
+  t.rxp.sdIniM('2026-11'); const q2 = t.html(); assert.match(selIni(q2), /<option value="2026-11" selected>nov\/2026<\/option>/); assert.match(q2, /= saldo de banco no fim de out\/2026/); assert.deepEqual(t.campos().map(c => c.dataset.m), ['2026-10', '2026-10']); assert.equal(t.campo(idc('2026-10', BEOP)).value, brn(SALDOS['2026-10'][BEOP]));
+  t.rxp.sdDesc(); const q3 = t.html(); assert.ok(radio(q3, 'mes') && !radio(q3, 'ini')); assert.equal(t.campos().length, 8); assert.equal(t.B.gravadas.length, 0);
+  t.rxp.sdModo('xyz'); assert.ok(radio(t.html(), 'mes'), 'valor desconhecido é ignorado');
+});
+test('CX · salvar o modo: grava { v, s, modo:"ini", iniM } (valores digitados e período preservados), recalcula a tela, quem não é administrador vê o saldo calculado sem o quadro; voltar ao modo de cada mês tira modo/iniM do registro', async () => {
+  const t = await abre({ admin: true, perDef: null }); t.rxp.sdModo('ini'); await t.rxp.sdSalva();
+  assert.equal(t.B.gravadas.length, 1); const g = t.B.gravadas[0]; assert.equal(g.k, 'rxp_saldos'); assert.equal(g.a, 'Saldos bancários (digitado)'); assert.deepEqual(Object.keys(g.d).sort(), ['iniM', 'modo', 's', 'v']); assert.equal(g.d.modo, 'ini'); assert.equal(g.d.iniM, '2026-10'); assert.equal(g.d.v, 1);
+  assert.deepEqual(dup(g.d.s), dup(SALDOS), 'só mudou o modo: nenhum saldo digitado foi tocado');
+  const M = t.rxp._modelo(); assert.equal(M.modo, 'ini'); assert.deepEqual(arr(M.ms), ['2026-10', '2026-11', '2026-12']); assert.deepEqual(arr(M.lin.acc.R), [E3['2026-10'].acc, E3['2026-11'].acc, E3['2026-12'].acc]); assert.deepEqual(arr(M.lin.ini.R), [INI0, E3['2026-10'].acc, E3['2026-11'].acc]); assert.equal(M.lin.ini.T.R, INI0, 'o Total acumulado parte do saldo inicial');
+  const h = t.html(); assert.match(h, /✔ Modo salvo\. O saldo realizado agora varia pelo SALDO ACUMULADO a partir do saldo inicial de out\/2026\./); assert.match(h, /id="rxp-dica-saldo"[^>]*>Saldo realizado calculado a partir do saldo inicial de <b>out\/2026<\/b>/); assert.ok(radio(h, 'ini'));
+  assert.match(h, /Saldo realizado: calculado a partir do saldo inicial de out\/2026 \(saldo bancário digitado, contas Principal 13010565 e Beop 13010584\) \+ entradas − saídas de cada mês · Projetado/); assert.match(h, /id="rxp-fonte" title="Saldo realizado calculado: o administrador digitou só o saldo inicial de out\/2026/);
+  assert.ok(!/Falta o <b>saldo bancário real<\/b>/.test(h), 'neste modo não se cobra o saldo de cada mês');
+  /* outra pessoa (sem ser administrador) abre o relatório e vê o saldo calculado, sem o quadro */
+  const v = await abre({ perDef: null, saldos: g.d.s, reg: { modo: g.d.modo, iniM: g.d.iniM } }); assert.ok(!/id="rxp-sd"/.test(v.html())); assert.deepEqual(arr(v.rxp._modelo().lin.acc.R), arr(M.lin.acc.R)); assert.match(v.html(), /id="rxp-dica-saldo"/);
+  /* voltar ao modo de cada mês: o registro deixa de ter modo e iniM, e os saldos digitados continuam valendo */
+  t.rxp.sdModo('mes'); await t.rxp.sdSalva(); assert.equal(t.B.gravadas.length, 2); const g2 = t.B.gravadas[1]; assert.deepEqual(Object.keys(g2.d).sort(), ['s', 'v'], 'sem modo nem iniM'); assert.deepEqual(dup(g2.d.s), dup(SALDOS));
+  assert.equal(t.rxp._modelo().modo, 'mes'); assert.deepEqual(arr(t.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(m => EXP.acc[m]), 'volta ao fechamento digitado de cada mês'); assert.match(t.html(), /✔ Modo salvo\. O saldo realizado volta a ser o fechamento digitado de cada mês\./);
+  assert.ok(!/id="rxp-dica-saldo"/.test(t.html()));
+  const u = await abre({ admin: true, perDef: null }); await u.rxp.sdSalva(); assert.equal(u.B.gravadas.length, 0, 'sem mudar nada, não grava'); u.rxp.sdModo('mes'); await u.rxp.sdSalva(); assert.equal(u.B.gravadas.length, 0, 'escolher o modo que já vale não é mudança'); assert.match(u.html(), /Nenhuma alteração para salvar\./);
+});
+test('CX · com o modo ativo: digitar o saldo inicial e salvar mantém o modo e os outros meses; trocar o mês do saldo inicial grava iniM; “Definir período para todos” também mantém o modo', async () => {
+  const t = await abre({ admin: true, perDef: null, reg: RXI });
+  assert.ok(radio(t.html(), 'ini')); assert.match(t.html(), /saldo inicial de out\/2026 digitado/); assert.deepEqual(t.campos().map(c => c.dataset.m), ['2026-09', '2026-09']);
+  digita(t, '2026-09', PRINC, '2.000.000,00'); assert.equal(t.els['rxp-sdt-2026-09'].textContent, brn(2000000 + SALDOS['2026-09'][BEOP]), 'o total acompanha ao digitar'); await t.rxp.sdSalva();
+  const g = t.B.gravadas[0]; assert.deepEqual(Object.keys(g.d).sort(), ['iniM', 'modo', 's', 'v']); assert.equal(g.d.modo, 'ini'); assert.equal(g.d.iniM, '2026-10'); assert.equal(g.d.s['2026-09'][PRINC], 2000000); assert.equal(g.d.s['2026-09'][BEOP], SALDOS['2026-09'][BEOP]); assert.deepEqual(dup(g.d.s['2026-10']), dup(SALDOS['2026-10']), 'os outros meses ficam');
+  assert.match(t.html(), /✔ Saldos salvos \(1 valor alterado\)\./); assert.ok(!/Modo salvo/.test(t.html())); const ini1 = r2(2000000 + SALDOS['2026-09'][BEOP]); assert.equal(t.rxp._modelo().lin.ini.R[0], ini1); assert.equal(t.rxp._modelo().lin.acc.R[0], encadeia(ini1, ['2026-10'])['2026-10'].acc);
+  t.rxp.sdIniM('2026-11'); digita(t, '2026-10', PRINC, '1.000,00'); digita(t, '2026-10', BEOP, '2.000,00'); await t.rxp.sdSalva(); const g2 = t.B.gravadas[1]; assert.equal(g2.d.modo, 'ini'); assert.equal(g2.d.iniM, '2026-11'); assert.deepEqual(dup(g2.d.s['2026-10']), { [PRINC]: 1000, [BEOP]: 2000 });
+  assert.deepEqual(arr(t.rxp._modelo().mes.map(x => x.acc == null)), [true, false, false], 'out fica antes do saldo inicial de nov: sem saldo; nov e dez são calculados'); assert.equal(t.rxp._modelo().lin.ini.R[1], 3000); assert.match(t.html(), /saldo inicial de nov\/2026\./);
+  t.rxp.per('de', '2026-11'); await esperaP(); t.rxp.defPer(); await t.dl.fn(); const g3 = t.B.gravadas[2]; assert.deepEqual(Object.keys(g3.d).sort(), ['iniM', 'modo', 'per', 's', 'v']); assert.equal(g3.d.modo, 'ini'); assert.equal(g3.d.iniM, '2026-11'); assert.equal(g3.d.per.de, '2026-11');
+  assert.equal(t.rxp._saldos().modo, 'ini'); t.rxp.autoPer(); await t.dl.fn(); const g4 = t.B.gravadas[3]; assert.deepEqual(Object.keys(g4.d).sort(), ['iniM', 'modo', 's', 'v'], 'apagar o período também mantém o modo');
+});
+test('CX · outro administrador mudou o modo no meio-tempo: salvar só valores não desfaz o modo dele; e o carimbo do relatório muda quando o modo muda', async () => {
+  const t = await abre({ admin: true, perDef: null }); t.B.dados.modo = 'ini'; t.B.dados.iniM = '2026-11';   /* outro administrador escolheu “só o saldo inicial” de nov */
+  digita(t, '2026-12', PRINC, '1'); digita(t, '2026-12', BEOP, '2'); await t.rxp.sdSalva(); const g = t.B.gravadas[0]; assert.equal(g.d.modo, 'ini', 'o modo gravado pelo outro fica'); assert.equal(g.d.iniM, '2026-11'); assert.deepEqual(dup(g.d.s['2026-12']), { [PRINC]: 1, [BEOP]: 2 });
+  const w = await abre({ perDef: null }); assert.equal(w.rxp._modelo().modo, 'mes'); w.B.dados.modo = 'ini'; w.B.dados.iniM = '2026-10'; await w.rxp._carrega(true); assert.equal(w.rxp._modelo().modo, 'ini', 'a atualização automática (60 s) enxerga a mudança de modo'); assert.equal(w.rxp._saldos().iniM, '2026-10');
+});
+test('CX · quem não é administrador não escolhe o modo nem o mês: as funções não fazem nada (nem redesenham)', async () => {
+  const t = await abre({ perDef: null }), n = t.charts.length, h = t.html(); t.rxp.sdModo('ini'); t.rxp.sdIniM('2026-11'); assert.equal(t.charts.length, n, 'nada foi redesenhado'); assert.equal(t.html(), h); assert.equal(t.rxp._modelo().modo, 'mes'); await t.rxp.sdSalva(); assert.equal(t.B.gravadas.length, 0);
+});
+test('CX · registro malformado: modo desconhecido vale “cada mês”; modo ini sem mês ou com mês inválido usa o 1º mês do período; nada quebra', async () => {
+  for (const reg of [{ modo: 'xyz', iniM: '2026-10' }, { modo: 7 }, { modo: null }]) { const t = await abre({ perDef: null, reg }); assert.equal(t.rxp._modelo().modo, 'mes', JSON.stringify(reg)); assert.equal(t.rxp._saldos().modo, 'mes'); assert.equal(t.rxp._saldos().iniM, ''); assert.match(t.html(), /id="rxp-tab"/) }
+  for (const reg of [{ modo: 'ini' }, { modo: 'ini', iniM: '2026-13' }, { modo: 'ini', iniM: 5 }]) { const t = await abre({ perDef: null, reg }); assert.equal(t.rxp._saldos().modo, 'ini'); assert.equal(t.rxp._saldos().iniM, '', JSON.stringify(reg)); assert.equal(t.rxp._modelo().saldos.iniM, '2026-10', 'sem mês válido: o 1º do período'); assert.deepEqual(arr(t.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(m => E3[m].acc)) }
+  const a = await abre({ admin: true, perDef: null, reg: { modo: 'ini' } }); assert.match(selIni(a.html()), /<option value="2026-10" selected>/, 'o quadro propõe o início do período padrão');
+});
+test('CX · gráfico “Saldo de Caixa Acumulado”: o Realizado é o saldo calculado (vazio antes do saldo inicial), o Projetado não muda, e o tooltip diz “calculado” só neste modo', async () => {
+  const t = await abre({ perDef: null, reg: RXI }), cfg = t.charts[t.charts.length - 2].cfg, [re, pr] = cfg.data.datasets;
+  assert.deepEqual(arr(cfg.data.labels), ['out/2026', 'nov/2026', 'dez/2026']); assert.deepEqual(arr(re.data), ['2026-10', '2026-11', '2026-12'].map(m => E3[m].acc), 'colunas do Realizado = SALDO ACUMULADO da tabela'); assert.deepEqual(arr(pr.data), ['2026-10', '2026-11', '2026-12'].map(m => EXP.accP[m]));
+  const lab = cfg.options.plugins.tooltip.callbacks.label; assert.equal(lab({ dataset: re, parsed: { y: E3['2026-11'].acc }, datasetIndex: 0, dataIndex: 1 }), 'Realizado: ' + brl(E3['2026-11'].acc) + ' (calculado)');
+  assert.equal(lab({ dataset: re, parsed: { y: E3['2026-12'].acc }, datasetIndex: 0, dataIndex: 2 }), 'Realizado: ' + brl(E3['2026-12'].acc) + ' (calculado) (realizado até 08/12, mês em andamento)'); assert.equal(lab({ dataset: pr, parsed: { y: EXP.accP['2026-11'] }, datasetIndex: 1, dataIndex: 1 }), 'Projetado: ' + brl(EXP.accP['2026-11']), 'o projetado não é “calculado”');
+  assert.match(t.html(), /aria-label="Gráfico de colunas do saldo de caixa acumulado[^"]*O saldo realizado é calculado a partir do saldo inicial de out\/2026\./);
+  const lg = await abre({ reg: RXI }), c2 = lg.charts[lg.charts.length - 2].cfg, r2d = c2.data.datasets[0]; assert.deepEqual(arr(c2.data.labels), MS.map(m => PERL(m))); assert.equal(r2d.data[0], null, 'set é anterior ao saldo inicial: sem coluna'); assert.equal(c2.options.plugins.tooltip.callbacks.label({ dataset: r2d, parsed: { y: null }, datasetIndex: 0, dataIndex: 0 }), 'Realizado: –');
+  const m0 = await abre({ perDef: null }), c0 = m0.charts[m0.charts.length - 2].cfg; assert.ok(!/calculado/.test(c0.options.plugins.tooltip.callbacks.label({ dataset: c0.data.datasets[0], parsed: { y: 1 }, datasetIndex: 0, dataIndex: 1 })), 'no modo de cada mês nada mudou'); assert.deepEqual(arr(c0.data.datasets[0].data), ['2026-10', '2026-11', '2026-12'].map(m => EXP.acc[m]));
+});
+const PERL = m => ({ '2026-09': 'set/2026', '2026-10': 'out/2026', '2026-11': 'nov/2026', '2026-12': 'dez/2026' })[m];
+test('CX · avisos do saldo inicial: falta o saldo inicial (ou uma das contas), meses antes dele ficam sem saldo; o administrador é mandado ao quadro e os demais, a pedir ao administrador; o modo não cobra o saldo de cada mês', async () => {
+  const sem = await abre({ perDef: null, reg: RXI, saldos: {} }), h = sem.html();
+  assert.match(h, /⚠ Falta o <b>saldo inicial de out\/2026<\/b> \(saldo de banco no fim de set\/2026, nas duas contas\): sem ele o saldo realizado fica “–”\. Peça ao administrador para digitar\./); assert.ok(!/Ainda não há <b>saldo bancário real<\/b>/.test(h), 'não é o aviso do modo de cada mês'); assert.ok(sem.rxp._modelo().lin.acc.R.every(v => v == null));
+  const adm = await abre({ perDef: null, reg: RXI, saldos: {}, admin: true }); assert.match(adm.html(), /Digite no quadro “Saldo bancário real” logo abaixo dos avisos\./); assert.ok(!/Peça ao administrador/.test(adm.html()));
+  const um = await abre({ perDef: null, reg: RXI, saldos: { '2026-09': { [PRINC]: 5 } } }); assert.match(um.html(), /nas duas contas\) — falta Beop 13010584: sem ele o saldo realizado fica “–”/);
+  const antes = await abre({ reg: RXI }); assert.match(antes.html(), /⚠ O saldo inicial foi lançado para <b>out\/2026<\/b>: set\/2026 fica sem saldo realizado \(“–”\)\./); assert.ok(!/Falta o <b>saldo bancário real<\/b> de/.test(antes.html()) && !/mês anterior ao período/.test(antes.html()));
+  const dois = await abre({ reg: { modo: 'ini', iniM: '2026-11' }, saldos: { '2026-10': { [PRINC]: 1, [BEOP]: 2 } } }); assert.match(dois.html(), /set\/2026, out\/2026 ficam sem saldo realizado/);
+  const ok = await abre({ perDef: null, reg: RXI }); assert.ok(!/⚠ (Falta o <b>saldo inicial|O saldo inicial foi lançado)/.test(ok.html()), 'com o saldo inicial digitado e o período a partir dele, nenhum aviso de saldo');
+  const mes = await abre({ perDef: null, saldos: {} }); assert.match(mes.html(), /Ainda não há <b>saldo bancário real<\/b> digitado/, 'o modo de cada mês mantém os avisos de sempre');
+});
+const JSZ = require('../js/vendor/jszip.min.js');
+const xlTexto = async b => { const z = await JSZ.loadAsync(b); let t = ''; for (const n of Object.keys(z.files)) if (/\.xml$/.test(n)) t += '\n' + await z.file(n).async('string'); return t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') };
+test('CX · Excel (gerador de verdade): no modo “só o saldo inicial” traz o saldo inicial digitado e o saldo calculado mês a mês; no modo de cada mês continua o quadro de sempre', async () => {
+  const t = await abre({ perDef: null, reg: RXI, saida: true }); await t.rxp.xl(); assert.equal(t.saved.length, 1); assert.equal(t.saved[0].n, 'realizado_x_projetado_2026-10_a_2026-12.xlsx'); assert.ok(!(t.els['rxp-exp'] && t.els['rxp-exp'].textContent), 'sem erro na tela');
+  const x = await xlTexto(t.saved[0].b);
+  for (const f of ['Saldo inicial digitado e saldo realizado calculado', 'Saldo acumulado (calculado)', 'Total (saldo inicial digitado)', 'set/2026 (saldo inicial de out/2026)', 'Saldo realizado calculado a partir do saldo inicial de out/2026', 'Saldo realizado: calculado a partir do saldo inicial de out/2026']) assert.ok(x.includes(f), 'falta no Excel: ' + f);
+  assert.ok(!x.includes('Saldo bancário real digitado (fechamento do mês)'), 'o título do quadro de cada mês não aparece neste modo');
+  for (const v of [INI0, E3['2026-10'].acc, E3['2026-11'].acc, E3['2026-12'].acc]) assert.ok(x.includes('<v>' + v + '</v>'), 'valor no Excel: ' + v);
+  const m = await abre({ perDef: null, saida: true }); await m.rxp.xl(); const y = await xlTexto(m.saved[0].b);
+  assert.ok(y.includes('Saldo bancário real digitado (fechamento do mês)') && !y.includes('Saldo acumulado (calculado)') && !y.includes('calculado a partir do saldo inicial'), 'no modo de cada mês o Excel é o de antes'); assert.ok(y.includes('Saldo realizado: saldo bancário digitado (contas Principal 13010565 e Beop 13010584)'));
+});
+test('CX · PDF: o rodapé e a linha de fonte dizem que o saldo é calculado a partir do saldo inicial; a tabela traz o saldo inicial e o acumulado encadeados; no modo de cada mês o texto é o de antes', async () => {
+  const t = await abre({ perDef: null, reg: RXI, saida: true }); t.rxp.pdf(); assert.equal(t.saved.length, 1); assert.equal(t.saved[0].n, 'realizado_x_projetado_2026-10_a_2026-12.pdf'); const tx = t.pdfLog.text.join('\n');
+  assert.ok(tx.includes('Saldo realizado: calculado a partir do saldo inicial de out/2026 (saldo bancário digitado, contas Principal 13010565 e Beop 13010584) + entradas − saídas de cada mês'));
+  assert.ok(tx.includes('Saldo realizado calculado a partir do saldo inicial de out/2026 (saldo bancário real digitado, Principal + Beop): saldo acumulado = saldo inicial + saldo do período (entradas - saídas do Dashboard) e o saldo inicial do mês seguinte = saldo acumulado do mês anterior')); assert.ok(!tx.includes('Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês'));
+  const lin = n => t.pdfLog.body.find(r => r[0] == n); assert.equal(lin('SALDO ACUMULADO')[2], brn(E3['2026-10'].acc)); assert.equal(lin('SALDO ACUMULADO')[5], brn(E3['2026-11'].acc)); assert.equal(lin('SALDO INICIAL')[2], brn(INI0)); assert.equal(lin('SALDO INICIAL')[5], brn(E3['2026-10'].acc), 'o inicial de nov é o acumulado de out');
+  const m = await abre({ perDef: null, saida: true }); m.rxp.pdf(); const ty = m.pdfLog.text.join('\n'); assert.ok(ty.includes('Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês; saldo inicial = fechamento do mês anterior') && ty.includes('Saldo realizado: saldo bancário digitado (contas Principal 13010565 e Beop 13010584)') && !ty.includes('calculado a partir do saldo inicial'));
+});
+test('CX · código: o modo só mexe no registro dos saldos (mesma chave, sem SQL novo, sem outra base), grava modo/iniM só no modo “só o saldo inicial” e não guarda valor nenhum no código', () => {
+  const src = ler('js/modulos/realizado_projetado.js'), s = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(s, /const payload = \(s, per, mo\) => \(\{ v: 1, s, \.\.\.\(per \? \{ per \} : \{\}\), \.\.\.\(mo && mo\.modo == 'ini' \? \{ modo: 'ini', \.\.\.\(mo\.iniM \? \{ iniM: mo\.iniM \} : \{\}\) \} : mo && mo\.modo == 'dash' \? \{ modo: 'dash' \} : \{\}\) \}\)/); assert.equal((s.match(/BASE\.gravar\(SDKEY, payload\(/g) || []).length, 2, 'as duas gravações usam o mesmo montador de registro');
+  assert.ok(!/BASE\.gravar\(SDKEY, \{/.test(s), 'ninguém monta o registro à mão (perderia o modo)'); assert.ok(!/localStorage[^;]*(modo|iniM|MODO_D|INIM_D)/.test(s), 'o modo não vai para o navegador: vale para todos pelo banco');
+  assert.ok(src.includes('SÓ O SALDO INICIAL (pedido CX · V83)')); assert.equal(fs.existsSync(path.join(root, 'supabase', 'rxp-saldos-modo.sql')), false, 'sem SQL novo: o registro é o mesmo');
+  assert.ok(!/\b\d{1,3}(\.\d{3})+,\d{2}\b/.test(s.replace(/1\.234\.567,89/g, '')) && !/\b\d{7,}\.\d{2}\b/.test(s), 'nenhum saldo no código');
+});
+test('CX · quadro com o modo já gravado: o mês do saldo inicial gravado manda (mesmo diferente do início do período), e o rascunho de modo vale sobre o gravado até salvar', async () => {
+  const t = await abre({ admin: true, perDef: null, reg: { modo: 'ini', iniM: '2026-11' } }), h = t.html();
+  assert.ok(radio(h, 'ini')); assert.match(selIni(h), /<option value="2026-11" selected>nov\/2026<\/option>/); assert.match(h, /= saldo de banco no fim de out\/2026/); assert.deepEqual(t.campos().map(c => c.dataset.m), ['2026-10', '2026-10']); assert.match(h, /saldo inicial de nov\/2026 digitado/);
+  assert.deepEqual(arr(t.rxp._modelo().lin.acc.R.map(v => v == null)), [true, false, false], 'a tela já usa nov como início');
+  t.rxp.sdModo('mes'); assert.ok(radio(t.html(), 'mes') && !radio(t.html(), 'ini'), 'o rascunho vale sobre o gravado'); assert.equal(t.rxp._modelo().modo, 'ini', 'mas a tela só muda quando salvar'); assert.equal(t.B.gravadas.length, 0);
+  t.rxp.sdModo('ini'); assert.match(selIni(t.html()), /<option value="2026-11" selected>/, 'voltar a “só o saldo inicial” mantém o mês gravado');
+});
+test('CX · Excel com o período começando depois do saldo inicial: o saldo digitado (fim do mês anterior ao saldo inicial) vem do registro, mesmo fora das linhas da tela', async () => {
+  const t = await abre({ perDef: { de: '2026-11', ate: '2026-12', em: 'z' }, reg: RXI, saida: true }); assert.deepEqual(arr(t.rxp._modelo().ms), ['2026-11', '2026-12']); await t.rxp.xl(); assert.equal(t.saved.length, 1); assert.ok(!(t.els['rxp-exp'] && t.els['rxp-exp'].textContent), 'sem erro: ' + (t.els['rxp-exp'] || {}).textContent);
+  const x = await xlTexto(t.saved[0].b); assert.ok(x.includes('set/2026 (saldo inicial de out/2026)')); for (const v of [INI0, E3['2026-11'].acc, E3['2026-12'].acc]) assert.ok(x.includes('<v>' + v + '</v>'), 'valor no Excel: ' + v);
+  assert.equal(t.rxp._modelo().lin.ini.R[0], E3['2026-10'].acc, 'e o inicial de nov (1ª coluna) é o acumulado de out, que está fora da tela');
+});
+
+/* ===================================================================================================================================================================================
+   Pedido CY (V84) · terceira opção do quadro “Saldo bancário real”: SALDO DO DASHBOARD (rxp_saldos.modo = 'dash').
+   O saldo realizado de cada mês é o “= CAIXA TOTAL” da aba Saldos do Dashboard (por conta, ao fim do mês, somando TUDO o que passou pela conta); o inicial é o do fim do mês anterior; nada é digitado.
+   O esperado é calculado AQUI, direto das linhas fictícias do Dashboard (REAL), em centavos inteiros — não vem do módulo. A ND de setembro paga em dezembro (nota de débito) está nessas linhas.
+   =================================================================================================================================================================================== */
+const sdash = (c, m) => REAL.filter(r => r[9] == c && r[1].slice(0, 7) <= m).reduce((t, r) => t + cents(r[5]) * (r[0] == 'R' ? 1 : -1), 0) / 100;
+const DT = m => r2(sdash(PRINC, m) + sdash(BEOP, m)), RXD = { modo: 'dash' };
+const linhasDash = h => Object.fromEntries([...h.matchAll(/<tr class="border-t[^"]*" data-dash-m="([^"]+)">([\s\S]*?)<\/tr>/g)].map(m => [m[1], [...m[2].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => c[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())]));
+test('CY · modelo: Saldo do Dashboard → o acumulado do mês é o saldo do Dashboard ao fim dele, o inicial é o do fim do mês anterior (o da base começa em 0); o digitado não entra; entradas, saídas e projetado não mudam; a ND de setembro paga em dezembro está no saldo de dezembro', async () => {
+  const { rxp, P, D } = await modelo(), M = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS, ...RXD });
+  assert.equal(M.modo, 'dash'); assert.equal(M.saldos.modo, 'dash'); assert.deepEqual(arr(M.lin.acc.R), MS.map(DT), 'saldo acumulado = saldo do Dashboard de cada mês'); assert.deepEqual(arr(M.lin.ini.R), [0, DT('2026-09'), DT('2026-10'), DT('2026-11')], 'inicial = o do fim do mês anterior; o 1º mês da base parte de 0 (como o Dashboard)');
+  assert.equal(M.lin.ini.R[2], M.lin.acc.R[1], 'o acumulado de um mês é o inicial do seguinte'); assert.deepEqual(arr(M.G.saldoR), arr(M.lin.acc.R), 'o gráfico recebe o mesmo saldo da tabela'); assert.deepEqual(arr(M.G.saldoP), MS.map(m => EXP.accP[m]), 'o projetado continua o da Programação');
+  assert.notEqual(M.lin.acc.R[1], EXP.acc['2026-10'], 'o fechamento digitado NÃO é usado neste modo'); assert.equal(M.lin.acc.T.R, DT('2026-12'), 'Total acumulado = o do último mês'); assert.equal(M.lin.ini.T.R, 0); assert.equal(M.lin.acc.T.P, EXP.accP['2026-12']);
+  MS.forEach((m, i) => { assert.equal(M.lin.ent.R[i], EXP.ent[m]); assert.equal(M.lin.sai.R[i], -EXP.sai[m]); assert.equal(M.lin.sal.R[i], r2(EXP.ent[m] - EXP.sai[m]), 'saldo do período = entradas − saídas do filtro, como sempre'); assert.equal(M.lin.acc.P[i], EXP.accP[m]) });
+  assert.notEqual(r2(M.lin.ini.R[1] + M.lin.sal.R[1]), M.lin.acc.R[1], 'inicial + período pode diferir do acumulado: o saldo do Dashboard tem tudo o que passou pelas contas (aqui, entrada de outro cliente e despesa fora de fornecedores)');
+  const nd = M.cats.find(c => c.k == 'Nota de Débito'); assert.equal(nd.P[0], -12345.67, 'projetada em setembro'); assert.equal(nd.R[0], 0); assert.equal(nd.R[3], -12345.67, 'realizada em dezembro'); assert.equal(r2(M.lin.acc.R[3] - M.lin.acc.R[2]), r2(100000 + 1000 - 12345.67 - 50000 - 999.99), 'dez: o saldo já tem a ND paga em dezembro (e o resto que passou pelas contas)');
+  const dd = M.saldos.dd; assert.deepEqual(Object.keys(dd), ['2026-08', ...MS]); assert.equal(dd['2026-08'].abertura, true); assert.equal(dd['2026-08'].tot, 0); MS.forEach(m => { assert.equal(dd[m].tot, DT(m)); assert.equal(dd[m][PRINC], sdash(PRINC, m)); assert.equal(dd[m][BEOP], sdash(BEOP, m)) });
+  assert.equal(M.saldos.dig['2026-10'].tot, EXP.acc['2026-10'], 'o digitado continua guardado, só para conferir'); assert.equal(M.saldos.algum, true); assert.deepEqual(arr(M.saldos.falta), []); assert.equal(M.saldos.antPrecisa, false, 'neste modo o mês anterior ao período não é cobrado');
+  const M0 = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS }); assert.equal(M0.modo, 'mes', 'sem modo = o de cada mês'); assert.deepEqual(arr(M0.lin.acc.R), MS.map(m => EXP.acc[m]), 'e nada mudou nele'); assert.equal(M0.saldos.dd['2026-10'].tot, DT('2026-10'), 'o quadro do administrador mostra a prévia do Dashboard mesmo antes de salvar o modo');
+  const M1 = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS, modo: 'dash', iniM: '2026-11' }); assert.deepEqual(arr(M1.lin.acc.R), arr(M.lin.acc.R), 'iniM não tem efeito no modo do Dashboard');
+});
+test('CY · modelo: período que começa depois do início da base (o inicial é o saldo do Dashboard do mês anterior, que nem está na tela) e mês sem saldo no Dashboard', async () => {
+  const { fx, dash, rxp } = await (async () => { const { fx } = loadFluxo(), { dash } = loadDash(), { rxp } = loadRxp({ fx, dash }); return { fx, dash, rxp } })(), D = await dash.rxp(FILTRO);
+  const P2 = await fx.rxp('2026-11', '2026-12'), M2 = rxp.calc(P2, D, { hoje: HOJE, saldos: {}, ...RXD });
+  assert.deepEqual(arr(M2.lin.ini.R), [DT('2026-10'), DT('2026-11')]); assert.deepEqual(arr(M2.lin.acc.R), [DT('2026-11'), DT('2026-12')]); assert.equal(M2.lin.ini.T.R, DT('2026-10')); assert.equal(M2.saldos.dd['2026-10'].tot, DT('2026-10'), 'a linha “mês anterior” já é o saldo do Dashboard');
+  assert.equal(M2.saldos.dd['2026-10'].abertura, undefined); assert.equal(M2.saldos.algum, true, 'não precisa de nenhum valor digitado'); assert.equal(M2.saldos.antPrecisa, false, 'e não cobra o saldo digitado do mês anterior (nem o aviso)');
+  const P1 = await fx.rxp('2026-09', '2026-10'), M1 = rxp.calc(P1, D, { hoje: HOJE, saldos: {}, ...RXD }); assert.deepEqual(arr(M1.lin.ini.R), [0, DT('2026-09')]);
+});
+test('CY · encadeamento sintético: vira o ano, saldo negativo, centavos, mês sem saldo no Dashboard (fica – e o seguinte não herda), conta que o Dashboard não tem (soma só vale com as duas)', async () => {
+  const { rxp } = await modelo(), ms = ['2026-12', '2027-01', '2027-02', '2027-03'], meses = { '2026-12': { ent: 1, sai: 1 }, '2027-01': { ent: 2, sai: 1 }, '2027-02': { ent: 3, sai: 1 } };
+  const S1 = { '2026-12': { [PRINC]: 100.1, [BEOP]: 200.2 }, '2027-01': { [PRINC]: -50.05, [BEOP]: 300 }, '2027-02': { [PRINC]: 0.01, [BEOP]: 2.99 } };
+  const M = rxp.calc(miniP(ms), { ...miniD(meses), saldos: S1 }, { hoje: '2027-02-20', saldos: {}, ...RXD });
+  assert.deepEqual(arr(M.lin.acc.R), [300.3, 249.95, 3, null], 'dez → jan → fev sem erro de centavo; mar sem saldo = –'); assert.deepEqual(arr(M.lin.ini.R), [0, 300.3, 249.95, null], 'o 1º mês da base parte de 0; mar sem realizado nem saldo: –'); assert.equal(M.lin.acc.T.R, 3);
+  const G = rxp.calc(miniP(ms), { ...miniD(meses), saldos: { '2026-12': S1['2026-12'], '2027-02': S1['2027-02'] } }, { hoje: '2027-02-20', saldos: {}, ...RXD });
+  assert.deepEqual(arr(G.lin.acc.R), [300.3, null, 3, null], 'mês sem saldo = –'); assert.deepEqual(arr(G.lin.ini.R), [0, 300.3, null, null], 'e o inicial do mês seguinte a ele também fica – (não herda um saldo errado)');
+  const U = rxp.calc(miniP(ms), { ...miniD(meses), saldos: { '2026-12': S1['2026-12'], '2027-01': { [PRINC]: 7 } } }, { hoje: '2027-02-20', saldos: {}, ...RXD });
+  assert.equal(U.lin.acc.R[1], null, 'só uma conta: sem soma'); assert.deepEqual(arr(U.saldos.falta.map(x => [x.m, x.algum, arr(x.falta)])), [['2027-01', true, [BEOP]]], 'janeiro (fechado) sem a conta Beop; fevereiro nem aparece no Dashboard');
+  const V = rxp.calc(miniP(ms), miniD(meses), { hoje: '2027-02-20', saldos: {}, ...RXD }); assert.ok(V.lin.acc.R.every(v => v == null)); assert.equal(V.saldos.algum, false); assert.ok(V.lin.ini.R.every(v => v == null), 'sem nenhum saldo (nem o do mês anterior): –');
+});
+test('CY · quadro do administrador no modo Dashboard: três opções (a do Dashboard marcada), nada para digitar, tabela de leitura com o saldo de cada conta no Dashboard, o digitado e a diferença', async () => {
+  const sd = { ...SALDOS, '2026-10': { [PRINC]: sdash(PRINC, '2026-10'), [BEOP]: sdash(BEOP, '2026-10') } };   /* out digitado = igual ao Dashboard; set, nov diferentes; dez nada */
+  const t = await abre({ admin: true, perDef: null, reg: RXD, saldos: sd }), h = t.html();
+  assert.ok(radio(h, 'dash') && !radio(h, 'mes') && !radio(h, 'ini')); assert.match(h, /Saldo do Dashboard<\/b><span class="block[^>]*>sem digitar: vem da aba Saldos \(= CAIXA TOTAL, com o que está aplicado\)/); assert.equal((h.match(/name="rxp-sd-modo"/g) || []).length, 3);
+  assert.match(h, /💰 Saldo bancário real \(saldo do Dashboard\) <span[^>]*>só o administrador vê · 3 de 3 meses com saldo do Dashboard<\/span>/); assert.equal(t.campos().length, 0, 'nada para digitar'); assert.ok(!/id="rxp-sd-inim"/.test(h)); assert.ok(!/rxp-sdt-/.test(h));
+  assert.match(h, /<p [^>]*id="rxp-sd-dica">O saldo realizado de cada mês é o <b>saldo do Dashboard Financeiro<\/b>: aba Saldos, coluna <b>= CAIXA TOTAL<\/b> \(conta corrente \+ Contamax \+ o que está aplicado em CDB e Compromissada\)/); assert.match(h, /<b>Não precisa digitar nada<\/b>/);
+  const L = linhasDash(h); assert.deepEqual(Object.keys(L), ['2026-09', '2026-10', '2026-11', '2026-12'], 'o mês anterior ao período + os meses do período');
+  assert.ok(/mês anterior ao período · saldo inicial de out\/2026/.test(L['2026-09'][0])); assert.ok(/parcial/.test(L['2026-12'][0]), 'dezembro é o mês em andamento');
+  for (const m of MS) { assert.equal(L[m][1], brn(sdash(PRINC, m))); assert.equal(L[m][2], brn(sdash(BEOP, m))); assert.equal(L[m][3], brn(DT(m)), 'total do Dashboard ' + m) }
+  assert.equal(L['2026-09'][4], brn(r2(SALDOS['2026-09'][PRINC] + SALDOS['2026-09'][BEOP]))); assert.equal(L['2026-09'][5], '⚠ ' + brn(r2(DT('2026-09') - EXP.acc['2026-09'])), 'digitado diferente do Dashboard: aviso com a diferença'); assert.equal(L['2026-10'][5], '✔ confere', 'digitado igual ao Dashboard');
+  assert.equal(L['2026-12'][4], '–'); assert.equal(L['2026-12'][5], '–', 'sem digitado, sem diferença'); assert.match(h, /<th scope="col" class="px-3 py-2 text-right">Total \(Dashboard\)<\/th><th[^>]*>Digitado<\/th><th[^>]*>Diferença<\/th>/);
+  const ab = await abre({ admin: true, reg: RXD, perDef: PER_DEF() }), La = linhasDash(ab.html()); assert.equal(La['2026-09'][3], brn(DT('2026-09'))); assert.ok(/mês anterior ao período/.test(La['2026-08'][0]) && /início da base: 0,00/.test(La['2026-08'][0]), 'antes do 1º mês da base o saldo é 0'); assert.equal(La['2026-08'][3], '0,00');
+  const nao = await abre({ perDef: null, reg: RXD }); assert.ok(!/id="rxp-sd"/.test(nao.html()), 'quem não é administrador não vê o quadro');
+});
+test('CY · escolher e salvar: rascunho até “Salvar saldos”; grava { v, s, modo:"dash" } (sem iniM, saldos digitados e período preservados); recalcula; quem não é administrador vê o saldo do Dashboard; voltar ao modo de cada mês tira o modo do registro', async () => {
+  const t = await abre({ admin: true, perDef: null }); t.rxp.sdModo('dash'); const q1 = t.html();
+  assert.ok(radio(q1, 'dash') && !radio(q1, 'mes')); assert.equal(t.B.gravadas.length, 0, 'só escolher não grava'); assert.equal(t.rxp._modelo().modo, 'mes', 'nem recalcula a tela'); assert.match(q1, /Escolha feita: clique em “Salvar saldos” para valer para todos os usuários\./); assert.equal(Object.keys(linhasDash(q1)).length, 4, 'mas o quadro já mostra a prévia do Dashboard');
+  await t.rxp.sdSalva(); assert.equal(t.B.gravadas.length, 1); const g = t.B.gravadas[0]; assert.equal(g.k, 'rxp_saldos'); assert.deepEqual(Object.keys(g.d).sort(), ['modo', 's', 'v']); assert.equal(g.d.modo, 'dash'); assert.ok(!('iniM' in g.d)); assert.deepEqual(dup(g.d.s), dup(SALDOS), 'nenhum saldo digitado foi tocado');
+  const M = t.rxp._modelo(); assert.equal(M.modo, 'dash'); assert.deepEqual(arr(M.lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(DT)); assert.deepEqual(arr(M.lin.ini.R), [DT('2026-09'), DT('2026-10'), DT('2026-11')]); const h = t.html();
+  assert.match(h, /✔ Modo salvo\. O saldo realizado agora vem do Dashboard \(aba Saldos · = CAIXA TOTAL\), sem digitar\./); assert.ok(radio(h, 'dash')); assert.equal(t.rxp._saldos().modo, 'dash'); assert.equal(t.rxp._saldos().iniM, '');
+  const v = await abre({ perDef: null, saldos: g.d.s, reg: { modo: g.d.modo } }); assert.ok(!/id="rxp-sd"/.test(v.html())); assert.deepEqual(arr(v.rxp._modelo().lin.acc.R), arr(M.lin.acc.R)); assert.match(v.html(), /id="rxp-dica-saldo"/);
+  t.rxp.sdModo('mes'); await t.rxp.sdSalva(); const g2 = t.B.gravadas[1]; assert.deepEqual(Object.keys(g2.d).sort(), ['s', 'v'], 'sem modo'); assert.deepEqual(dup(g2.d.s), dup(SALDOS)); assert.deepEqual(arr(t.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(m => EXP.acc[m]), 'volta ao fechamento digitado'); assert.match(t.html(), /O saldo realizado volta a ser o fechamento digitado de cada mês\./);
+  const i = await abre({ admin: true, perDef: null, reg: RXI }); i.rxp.sdModo('dash'); await i.rxp.sdSalva(); assert.deepEqual(Object.keys(i.B.gravadas[0].d).sort(), ['modo', 's', 'v'], 'de “só o saldo inicial” para o Dashboard: o iniM sai do registro'); assert.equal(i.B.gravadas[0].d.modo, 'dash');
+  const u = await abre({ admin: true, perDef: null, reg: RXD }); await u.rxp.sdSalva(); assert.equal(u.B.gravadas.length, 0, 'sem mudar nada, não grava'); u.rxp.sdModo('dash'); await u.rxp.sdSalva(); assert.equal(u.B.gravadas.length, 0, 'escolher o modo que já vale não é mudança');
+});
+test('CY · com o modo do Dashboard ativo: definir e apagar o período para todos mantêm o modo; outro administrador que muda o modo é enxergado na atualização automática; quem não é administrador não escolhe', async () => {
+  const t = await abre({ admin: true, perDef: null, reg: RXD }); t.rxp.per('de', '2026-11'); await esperaP(); t.rxp.defPer(); await t.dl.fn(); const g = t.B.gravadas[0]; assert.deepEqual(Object.keys(g.d).sort(), ['modo', 'per', 's', 'v']); assert.equal(g.d.modo, 'dash'); assert.equal(g.d.per.de, '2026-11');
+  t.rxp.autoPer(); await t.dl.fn(); assert.deepEqual(Object.keys(t.B.gravadas[1].d).sort(), ['modo', 's', 'v'], 'apagar o período também mantém o modo');
+  const w = await abre({ perDef: null }); assert.equal(w.rxp._modelo().modo, 'mes'); w.B.dados.modo = 'dash'; await w.rxp._carrega(true); assert.equal(w.rxp._modelo().modo, 'dash'); assert.deepEqual(arr(w.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(DT));
+  const n = await abre({ perDef: null }), k = n.charts.length, h = n.html(); n.rxp.sdModo('dash'); assert.equal(n.charts.length, k); assert.equal(n.html(), h); await n.rxp.sdSalva(); assert.equal(n.B.gravadas.length, 0);
+  for (const reg of [{ modo: 'dash', iniM: '2026-11' }, { modo: 'dash', iniM: 7 }]) { const r = await abre({ perDef: null, reg }); assert.equal(r.rxp._saldos().modo, 'dash'); assert.equal(r.rxp._saldos().iniM, '', 'iniM não vale neste modo'); assert.deepEqual(arr(r.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(DT)) }
+  for (const reg of [{ modo: 'DASH' }, { modo: 'dash ' }, { modo: ['dash'] }]) { const r = await abre({ perDef: null, reg }); assert.equal(r.rxp._saldos().modo, 'mes', JSON.stringify(reg) + ': só o texto exato vale') }
+});
+test('CY · avisos do modo Dashboard: base sem as contas ou sem uma delas; nenhum aviso quando o Dashboard traz as duas; não cobra saldo digitado', async () => {
+  const ok = await abre({ perDef: null, reg: RXD, saldos: {} }); assert.ok(!/⚠ O <b>Dashboard<\/b> não/.test(ok.html()) && !/Ainda não há <b>saldo bancário real<\/b>|Falta o <b>saldo/.test(ok.html()), 'sem nenhum digitado e sem aviso: o saldo vem do Dashboard'); assert.deepEqual(arr(ok.rxp._modelo().lin.acc.R), ['2026-10', '2026-11', '2026-12'].map(DT));
+  const semBeop = await abre({ perDef: null, reg: RXD, d: { dados: { ...DADOS(), r: DADOS().r.filter(r => r[9] != BEOP) } } }), hb = semBeop.html();
+  assert.match(hb, /⚠ O <b>Dashboard<\/b> não tem o saldo de out\/2026 \(falta Beop 13010584\), nov\/2026 \(falta Beop 13010584\): o saldo realizado desse mês fica “–”/); assert.ok(semBeop.rxp._modelo().lin.acc.R.every(v => v == null), 'sem as duas contas não há saldo (nada é inventado)'); assert.equal(semBeop.rxp._modelo().saldos.algum, true);
+  const nenhuma = await abre({ perDef: null, reg: RXD, d: { dados: { ...DADOS(), r: [row('R', '2026-10-12', '1.0001', 5, OUTRA)] } } }); assert.match(nenhuma.html(), /⚠ O <b>Dashboard<\/b> não trouxe saldo das contas Principal 13010565 e Beop 13010584 para este período: o saldo realizado fica “–”/); assert.equal(nenhuma.rxp._modelo().saldos.algum, false);
+  const mes = await abre({ perDef: null, saldos: {} }); assert.match(mes.html(), /Ainda não há <b>saldo bancário real<\/b> digitado/, 'o modo de cada mês mantém os avisos de sempre'); assert.ok(!/O <b>Dashboard<\/b> não/.test(mes.html()));
+});
+test('CY · tela no modo Dashboard: fonte e dicas dizem de onde vem o saldo, gráfico (tooltip “Dashboard”) e tabela com o mesmo saldo; no modo de cada mês nada disso aparece', async () => {
+  const t = await abre({ perDef: null, reg: RXD }), h = t.html();
+  assert.match(h, /Saldo realizado: saldo do Dashboard Financeiro \(aba Saldos · = CAIXA TOTAL, contas Principal 13010565 e Beop 13010584\) ao fim de cada mês · Projetado/); assert.match(h, /id="rxp-fonte" title="Saldo realizado = saldo do Dashboard Financeiro \(aba Saldos, coluna = CAIXA TOTAL: conta corrente \+ Contamax \+ Aplicado\)/);
+  assert.match(h, /id="rxp-dica-saldo"[^>]*>Saldo realizado = <b>saldo do Dashboard<\/b> \(aba Saldos · = CAIXA TOTAL\) no fim de cada mês; o <b>SALDO INICIAL<\/b> é o do fim do mês anterior\./); assert.ok(!/Saldo realizado calculado a partir do saldo inicial/.test(h));
+  const cfg = t.charts[t.charts.length - 2].cfg, [re, pr] = cfg.data.datasets; assert.deepEqual(arr(re.data), ['2026-10', '2026-11', '2026-12'].map(DT), 'colunas do Realizado = saldo do Dashboard = SALDO ACUMULADO da tabela'); assert.deepEqual(arr(pr.data), ['2026-10', '2026-11', '2026-12'].map(m => EXP.accP[m]));
+  const lab = cfg.options.plugins.tooltip.callbacks.label; assert.equal(lab({ dataset: re, parsed: { y: DT('2026-11') }, datasetIndex: 0, dataIndex: 1 }), 'Realizado: ' + brl(DT('2026-11')) + ' (Dashboard)'); assert.equal(lab({ dataset: pr, parsed: { y: 5 }, datasetIndex: 1, dataIndex: 1 }), 'Projetado: ' + brl(5));
+  assert.match(h, /aria-label="Gráfico de colunas do saldo de caixa acumulado[^"]*O saldo realizado é o saldo do Dashboard \(aba Saldos, caixa total: conta corrente, Contamax e aplicações\)\./);
+  const tb = h.match(/<table id="rxp-tab"[\s\S]*?<\/table>/)[0], ini = tb.match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*SALDO INICIAL[\s\S]*?<\/tr>/)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); assert.ok(ini.includes(brn(DT('2026-09'))) && ini.includes(brn(DT('2026-10'))), 'a linha SALDO INICIAL traz o saldo do mês anterior');
+  const m = await abre({ perDef: null }); assert.ok(!/Dashboard Financeiro \(aba Saldos/.test(m.html()) && !/id="rxp-dica-saldo"/.test(m.html()) && !/\(Dashboard\)/.test(m.charts[m.charts.length - 2].cfg.options.plugins.tooltip.callbacks.label({ dataset: m.charts[m.charts.length - 2].cfg.data.datasets[0], parsed: { y: 1 }, datasetIndex: 0, dataIndex: 1 })));
+});
+test('CY · Excel (gerador de verdade): o saldo do Dashboard por conta e total de cada mês; o digitado e a diferença só no do administrador; o modo de cada mês continua o de antes', async () => {
+  const t = await abre({ admin: true, perDef: null, reg: RXD, saida: true }); await t.rxp.xl(); assert.equal(t.saved.length, 1); assert.ok(!(t.els['rxp-exp'] && t.els['rxp-exp'].textContent), 'sem erro na tela'); const x = await xlTexto(t.saved[0].b);
+  for (const f of ['Saldo do Dashboard (aba Saldos · = CAIXA TOTAL)', 'Total (saldo do Dashboard)', 'Digitado', 'Diferença', 'set/2026 (mês anterior ao período)', 'Saldo realizado: saldo do Dashboard Financeiro (aba Saldos · = CAIXA TOTAL, contas Principal 13010565 e Beop 13010584) ao fim de cada mês', 'Saldo realizado = saldo do Dashboard Financeiro (aba Saldos, coluna = CAIXA TOTAL: conta corrente + Contamax + Aplicado)']) assert.ok(x.includes(f), 'falta no Excel: ' + f);
+  for (const v of [DT('2026-09'), DT('2026-10'), DT('2026-11'), DT('2026-12'), sdash(PRINC, '2026-10'), sdash(BEOP, '2026-11')]) assert.ok(x.includes('<v>' + v + '</v>'), 'valor no Excel: ' + v); assert.ok(!x.includes('Saldo bancário real digitado (fechamento do mês)') && !x.includes('Saldo acumulado (calculado)'));
+  const n = await abre({ perDef: null, reg: RXD, saida: true }); await n.rxp.xl(); const y = await xlTexto(n.saved[0].b); assert.ok(y.includes('Saldo do Dashboard (aba Saldos · = CAIXA TOTAL)') && y.includes('Total (saldo do Dashboard)')); assert.ok(!y.includes('Diferença') && !y.includes('>Digitado<'), 'quem não é administrador não leva o digitado');
+  const m = await abre({ perDef: null, saida: true }); await m.rxp.xl(); const z = await xlTexto(m.saved[0].b); assert.ok(z.includes('Saldo bancário real digitado (fechamento do mês)') && !z.includes('Saldo do Dashboard (aba Saldos'), 'no modo de cada mês o Excel é o de antes');
+});
+test('CY · PDF: a linha de fonte e o rodapé dizem que o saldo é o do Dashboard; a tabela traz o saldo inicial (fim do mês anterior) e o acumulado do Dashboard; no modo de cada mês o texto é o de antes', async () => {
+  const t = await abre({ perDef: null, reg: RXD, saida: true }); t.rxp.pdf(); assert.equal(t.saved.length, 1); const tx = t.pdfLog.text.join('\n');
+  assert.ok(tx.includes('Saldo realizado: saldo do Dashboard Financeiro (aba Saldos · = CAIXA TOTAL, contas Principal 13010565 e Beop 13010584) ao fim de cada mês')); assert.ok(tx.includes('Saldo realizado = saldo do Dashboard Financeiro (aba Saldos, = CAIXA TOTAL: conta corrente + Contamax + Aplicado; Principal + Beop) no fim do mês; saldo inicial = saldo do fim do mês anterior'));
+  assert.ok(!tx.includes('Saldo realizado = saldo bancário real digitado') && !tx.includes('calculado a partir do saldo inicial')); const lin = n => t.pdfLog.body.find(r => r[0] == n);
+  assert.equal(lin('SALDO ACUMULADO')[2], brn(DT('2026-10'))); assert.equal(lin('SALDO ACUMULADO')[5], brn(DT('2026-11'))); assert.equal(lin('SALDO INICIAL')[2], brn(DT('2026-09'))); assert.equal(lin('SALDO INICIAL')[5], brn(DT('2026-10')), 'o inicial de nov é o saldo do fim de out');
+  const m = await abre({ perDef: null, saida: true }); m.rxp.pdf(); const ty = m.pdfLog.text.join('\n'); assert.ok(ty.includes('Saldo realizado = saldo bancário real digitado (Principal + Beop) no fim do mês') && !ty.includes('saldo do Dashboard Financeiro'));
+});
+test('CY · código: o modo do Dashboard só lê o que o Dashboard devolve (sem segredo, sem valor escrito, sem outro lugar de gravação, sem SQL novo) e o registro continua sendo o mesmo', () => {
+  const src = ler('js/modulos/realizado_projetado.js'), s = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(src.includes('SALDO DO DASHBOARD (pedido CY · V84)')); assert.match(s, /const limpaModo = d => d && d\.modo === 'ini' \? \{[\s\S]*?\} : d && d\.modo === 'dash' \? \{ modo: 'dash', iniM: '' \} : \{ modo: 'mes', iniM: '' \}/); assert.equal((s.match(/BASE\.gravar\(SDKEY, payload\(/g) || []).length, 2);
+  assert.ok(!/D\.saldos\s*=[^=]|\.saldos\[[^\]]+\]\s*=[^=]/.test(s), 'não escreve de volta no que o Dashboard entregou'); assert.ok(!/localStorage[^;]*(modo|dd\b|saldos)/.test(s)); assert.equal(fs.existsSync(path.join(root, 'supabase', 'rxp-saldos-dash.sql')), false, 'sem SQL novo');
+  assert.ok(!/\b\d{1,3}(\.\d{3})+,\d{2}\b/.test(s.replace(/1\.234\.567,89/g, '')) && !/\b\d{7,}\.\d{2}\b/.test(s), 'nenhum saldo no código');
+});
+
+/* ===================================================================================================================================================================================
+   Pedido CZ (V85) · o saldo do Dashboard é o “= CAIXA TOTAL” (conta corrente + Contamax + Aplicado), não só o “= SALDO EM C/C”: o que está investido também é caixa do Consórcio.
+   Dados FICTÍCIOS. Aqui a base do Dashboard ganha linhas da aba INVESTIMENTO (CDB, Contamax) e o espelho da aplicação na conta corrente; o esperado é calculado à parte, em centavos.
+   =================================================================================================================================================================================== */
+const ivr = (side, d, prod, v, conta, label, kind) => [side, d, prod, 'h', '', v, '', '', '', conta, label, kind, ''];
+const IVCZ = [ivr('R', '2026-10-18', 'CDB', 200000, PRINC + '1', 'Aplicação', 'ap'), ivr('R', '2026-11-10', 'CONTAMAX', 500, BEOP + '1', 'Aplicação', 'ap'), ivr('R', '2026-12-02', 'CDB', 1234.56, PRINC + '1', 'Rendimento', 'rd'), ivr('P', '2026-12-04', 'CDB', 34.56, PRINC + '1', 'Resgate', 'rs')];
+const REALCZ = REAL.concat([row('P', '2026-10-18', '2.0100', 200000, PRINC, { cl: 'DESPESAS DIVERSAS' }), row('R', '2026-12-04', '2.0100', 34.56, PRINC, { nome: 'BANCO', cl: '' })]);   /* aplicar 200.000 na CDB sai da conta corrente; o resgate de 34,56 volta */
+const sdashCZ = (c, m) => (REALCZ.filter(r => r[9] == c && r[1].slice(0, 7) <= m).reduce((t, r) => t + cents(r[5]) * (r[0] == 'R' ? 1 : -1), 0) + IVCZ.filter(r => r[9].startsWith(c) && r[1].slice(0, 7) <= m).reduce((t, r) => t + cents(r[5]) * (r[0] == 'R' ? 1 : -1), 0)) / 100;
+test('CZ · modelo: o saldo do Dashboard inclui o que está aplicado (CDB) e o Contamax; aplicar não muda o saldo; o rendimento e o resgate entram; fecha com o esperado calculado à parte', async () => {
+  const { fx } = loadFluxo(), { dash } = loadDash({ dados: DADOS({ r: dup(REALCZ), i: dup(IVCZ) }) }), { rxp } = loadRxp({ fx, dash }), P = await fx.rxp(), D = await dash.rxp(FILTRO), M = rxp.calc(P, D, { hoje: HOJE, saldos: SALDOS, ...RXD });
+  const sem = loadDash({ dados: DADOS({ r: dup(REALCZ), i: [] }) }), Dsem = await sem.dash.rxp(FILTRO), Ms = rxp.calc(P, Dsem, { hoje: HOJE, saldos: SALDOS, ...RXD });
+  const DTZ = m => r2(sdashCZ(PRINC, m) + sdashCZ(BEOP, m)); assert.deepEqual(arr(M.lin.acc.R), MS.map(DTZ), 'acumulado = caixa total do Dashboard (conta corrente + Contamax + CDB)');
+  assert.deepEqual(arr(M.lin.ini.R), [0, DTZ('2026-09'), DTZ('2026-10'), DTZ('2026-11')], 'e o inicial é o do fim do mês anterior'); assert.equal(M.lin.acc.T.R, DTZ('2026-12'));
+  assert.equal(r2(M.lin.acc.R[1] - Ms.lin.acc.R[1]), 200000, 'out: sem a aba INVESTIMENTO o saldo caía os 200.000 aplicados na CDB; com ela, o caixa total não cai (o valor segue como Aplicado)');
+  assert.equal(r2(M.lin.acc.R[2] - Ms.lin.acc.R[2]), 200500, 'nov: 200.000 de CDB + 500 de Contamax'); assert.equal(r2(M.lin.acc.R[3] - Ms.lin.acc.R[3]), r2(200000 + 500 + 1234.56 - 34.56), 'dez: + rendimento da CDB; o resgate de 34,56 sai da CDB e volta à conta (a conta já o tem nas duas bases)');
+  assert.equal(M.saldos.dd['2026-10'][PRINC], sdashCZ(PRINC, '2026-10')); assert.equal(M.saldos.dd['2026-12'][BEOP], sdashCZ(BEOP, '2026-12'), 'a prévia do quadro também é o caixa total');
 });
