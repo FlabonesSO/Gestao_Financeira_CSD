@@ -312,9 +312,9 @@ test('DA · editar um lançamento de retenção contratual abre a janela no tipo
   assert.match(h, /<h2[^>]*>Editar retenção contratual<\/h2>/); assert.match(h, /data-tipo="retencao_contratual"/); assert.equal(T.els['pg-v'].value, '10.000,00'); assert.equal(T.els['pg-d'].value, '2026-11-06'); assert.match(h, /Salvar alterações/);
   const S = lanc({ pgs: [pg('p1', '2026-11-03', 70000, 'pagamento'), pg('p4', '2026-11-06', 10000, 'retencao_contratual')], rc: false }); S.lanc.pf('a', 'p4', 1); assert.match(S.html, /data-tipo="pagamento"/, 'sem o SQL a janela não oferece o tipo (cai em pagamento)')
 });
-test('DA · versão: index.html marca v87 (a V87 só acrescentou a Prestação de Contas) e os três scripts do REIDI que mudaram saem com o sufixo novo (o navegador não usa a cópia antiga em cache)', () => {
+test('DA · versão: index.html marca v88 (a V87 acrescentou a Prestação de Contas; a V88 só mudou o layout da Programação) e os três scripts do REIDI que mudaram saem com o sufixo novo (o navegador não usa a cópia antiga em cache)', () => {
   const idx = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.match(idx, /<meta name="csd-build" content="v87">/);
+  assert.match(idx, /<meta name="csd-build" content="v88">/);
   for (const f of ['core/reidi_dados.js', 'modulos/reidi.js', 'modulos/reidi_lanc.js']) assert.ok(idx.includes('js/' + f + '?v=20261215-dg"'), f);
   assert.equal((idx.match(/\?v=20261215-dg"/g) || []).length, 3)
 });

@@ -202,9 +202,16 @@
     const ss = rm.filter(m => OP[m] == null); if (ss.length) A.push(['warn', 'Sem <b>saldo inicial</b> lançado para ' + ss.map(mlb).join(', ') + ': o saldo acumulado e o saldo final ficam em branco ' + (ss.length == 1 ? 'nesse mês' : 'nesses meses') + '. ' + (adm() ? 'Informe o Investimento e o Contamax do mês no cartão Saldo inicial ou em ⚙ Parâmetros.' : 'Peça ao administrador para informar o saldo inicial.')]) /* pedido AV: sem saldo lançado, os meses até o primeiro lançamento ficam sem acumulado */
     const sem = rm.filter(m => !B.par.ent[m] || !tot(ent(m))); if (sem.length) A.push(['warn', 'Sem <b>entradas</b> informadas para ' + sem.map(mlb).join(', ') + ': o fluxo considera R$ 0,00 de entrada nesses meses' + (adm() ? ' (ajuste em ⚙ Parâmetros).' : '. Peça ao administrador para informar em Parâmetros.')]);
     const ex = cats().filter(c => !CATS0.includes(c)); if (ex.length) A.push(['warn', 'Categoria(s) fora das 15 do fluxo: <b>' + ex.map(esc).join(', ') + '</b>. Entram nos totais em linhas próprias.']);
-    const top = R.CT.map(k => [k, R.TC[k].t]).sort((a, b) => b[1] - a[1])[0]; if (top && T.sai && top[1] / T.sai > .3) A.push(['info', 'Concentração: <b>' + esc(top[0]) + '</b> responde por <b>' + (top[1] / T.sai * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%</b> das saídas do período.']);
-    return A
+    return A /* pedido DC (V88): o aviso “Concentração” saiu daqui — virou a legenda logo abaixo da tabela (concentr) */
   }
+  /* pedido DC (V88) · legenda de concentração: logo abaixo da tabela “Fluxo de Caixa”, antes do gráfico Saídas por categoria. Mesma regra de antes: só aparece quando a maior categoria passa de 30% das saídas do período.
+     Ex.: “Concentração: Serviços de Terceiros responde por 45,5% das saídas do período.” */
+  function concentr(R) {
+    const T = R.T, top = R.CT.map(k => [k, R.TC[k].t]).sort((a, b) => b[1] - a[1])[0]; if (!top || !T.sai || top[1] / T.sai <= .3) return '';
+    return `<div id="fx-conc" class="flex items-start gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-sm"><span class="${COR.info}">${ICO.info}</span><span>Concentração: <b>${esc(top[0])}</b> responde por <b>${(top[1] / T.sai * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</b> das saídas do período.</span></div>`
+  }
+  /* categorias do gráfico Saídas por categoria (maior para a menor; só as com saída — mais a filtrada); a tela e o gráfico usam a MESMA lista */
+  const catSai = (R, sel, fc) => R.CT.map(k => [k, sel < 0 ? R.TC[k].t : R.cat[k][sel]]).filter(a => a[1] > 0 || a[0] == fc).sort((a, b) => b[1] - a[1]);
   /* coluna filtrada (índice em R.cols) e categoria filtrada — somem sozinhas quando deixam de existir no período mostrado */
   const fpIdx = R => { if (!FP) return -1; const i = R.cols.findIndex(c => c.a == FP); if (i < 0) FP = null; return i },
     fcOk = R => { if (FC && !R.CT.includes(FC)) FC = null; return FC }, isOpen = k => S.exp || (OPEN[k] != null ? OPEN[k] : FC == k), kq = k => JSON.stringify(k).replace(/"/g, '&quot;'), clb = c => c.lb + (c.sb ? ' ' + c.sb : '');
@@ -222,7 +229,7 @@
       options: { animation: an, responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, onHover: pt, onClick: (e, _, ch) => { const it = ch.getElementsAtEventForMode(e, 'index', { intersect: false }, true); if (it.length) { const i = it[0].index; setTimeout(() => fluxo.gr(i), 0) } },
         scales: { x: { grid: { display: false } }, y: { display: false, beginAtZero: true, grace: '18%' }, y1: { display: false, position: 'right', grace: '12%' } },
         plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + f(c.parsed.y) } } } } });
-    const cs = R.CT.map(k => [k, sel < 0 ? R.TC[k].t : R.cat[k][sel]]).filter(a => a[1] > 0 || a[0] == fc).sort((a, b) => b[1] - a[1]);
+    const cs = catSai(R, sel, fc);
     CH.b = new Chart(el2, { type: 'bar', data: { labels: cs.map(a => a[0]), datasets: [{ data: cs.map(a => a[1]), backgroundColor: ctx => !fc || cs[ctx.dataIndex][0] == fc ? PAL[3] : PAL[3] + '4d' /* vermelho = saídas, igual ao gráfico de entradas × saídas; categoria filtrada em cor cheia */, ...fino(Math.max(0, ...cs.map(a => a[1]))), borderRadius: 4, maxBarThickness: 18 }] },
       options: { animation: an, indexAxis: 'y', responsive: true, maintainAspectRatio: false, layout: { padding: { right: 64 } }, interaction: { mode: 'index', axis: 'y', intersect: false }, onHover: pt, onClick: (e, _, ch) => { const it = ch.getElementsAtEventForMode(e, 'index', { axis: 'y', intersect: false }, true); if (it.length && cs[it[0].index]) { const k = cs[it[0].index][0]; setTimeout(() => fluxo.gc(k), 0) } },
         scales: { x: { display: false, beginAtZero: true }, y: { grid: { display: false }, ticks: { font: { size: 11 } } } },
@@ -287,10 +294,11 @@
     const A = alertas(R, mes ? [S.mes] : rm), esc1 = sel >= 0 ? ' · ' + ti : '';
     return `${fbar(R, sel, fc)}${kSaldo(T, V, ti, (sel >= 0 ? R.cols[sel] : R.cols[0]).m)}<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kp('Entradas' + esc1, f(V.ent), '', 'sobe', 'ver')}${kp('Saídas' + (fc ? ' · ' + esc(cn) : esc1), f(-V.sai), '', 'desce', 'verm')}${kp('Saldo do período' + esc1, f(V.sal), '', 'balanca', 'amb')}${kp('Saldo final' + esc1, V.acc == null ? '—' : f(V.acc), '', 'bandeira', 'ind')}</div>
     ${A.length ? `<div class="card"><ul class="space-y-1.5 text-sm">${A.map(a => `<li class="flex gap-2"><span class="${COR[a[0]]}">${ICO[a[0]]}</span><span>${a[1]}</span></li>`).join('')}</ul></div>` : ''}
-    <div class="grid lg:grid-cols-5 gap-4"><div class="card lg:col-span-3"><h2 class="font-semibold mb-2">${mes ? 'Entradas × saídas por semana · ' + mlb(S.mes) : 'Entradas × saídas por mês'} e saldo acumulado${fc ? ' <span class="text-xs font-normal text-slate-500">· saídas só de ' + esc(fc) + '</span>' : ''}</h2><div class="relative h-72"><canvas id="fx-c1"></canvas></div></div>
-    <div class="card lg:col-span-2"><h2 class="font-semibold mb-2">Saídas por categoria${sel >= 0 ? ' <span class="text-xs font-normal text-slate-500">· ' + esc(ti) + '</span>' : ''}</h2><div class="relative h-72"><canvas id="fx-c2"></canvas></div></div></div>
+    <div class="card"><h2 class="font-semibold mb-2">${mes ? 'Entradas × saídas por semana · ' + mlb(S.mes) : 'Entradas × saídas por mês'} e saldo acumulado${fc ? ' <span class="text-xs font-normal text-slate-500">· saídas só de ' + esc(fc) + '</span>' : ''}</h2><div class="relative h-72"><canvas id="fx-c1"></canvas></div></div>
     <div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold mr-auto">${mes ? 'Fluxo de Caixa Mensal · ' + mlb(S.mes) : 'Fluxo de Caixa · ' + mlb(rm[0]) + ' a ' + mlb(rm[rm.length - 1])}</h2><span id="fx-sv" class="text-xs ${/^⚠/.test(SV) ? 'text-rose-500' : 'text-emerald-600'}">${esc(SV)}</span></div>
-    ${tabela(R)}`
+    ${tabela(R)}
+    ${concentr(R)}
+    <div class="card"><h2 class="font-semibold mb-2">Saídas por categoria${sel >= 0 ? ' <span class="text-xs font-normal text-slate-500">· ' + esc(ti) + '</span>' : ''}</h2><div id="fx-c2w" class="relative" style="height:${Math.max(180, catSai(R, sel, fc).length * 30 + 24)}px"><canvas id="fx-c2"></canvas></div></div>`
   }
   function corpo() {
     if (!B) return vazio(); ajusta(); const rm = RM(), mes = S.tab == 'm';
