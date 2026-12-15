@@ -44,7 +44,7 @@ test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depoi
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v85">/);
+  assert.match(h, /<meta name="csd-build" content="v86">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {

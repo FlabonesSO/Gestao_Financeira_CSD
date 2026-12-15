@@ -9,6 +9,9 @@
                                Pedido CB · OBSERVAÇÃO: o banco guarda em reidi_compras.historico (supabase/reidi-observacao.sql) o NOVO LANÇAMENTO e cada ALTERAÇÃO DE VALOR (original/negociado) ou DE DATA PREVISTA, com antes e depois; vira x.hi e a última coluna da planilha (modelo).
                                Pedido CC · DESCONTO: terceiro tipo de lançamento ('desconto', supabase/reidi-desconto.sql): parte da NF abatida por desconto, sem pagamento ao fornecedor e sem imposto retido. Quita a compra como a retenção
                                (saldo = negociado − pagamentos − retenções − descontos); `x.dsc` é o quanto da compra foi abatido em desconto. DSok = o banco já aceita o tipo (a função reidi_desconto_ativo() existe e confere a regra); sem isso o site não oferece o desconto.
+                               Pedido DA · RETENÇÃO CONTRATUAL: quarto tipo de lançamento ('retencao_contratual', supabase/reidi-retencao-contratual.sql): parte da NF que o Consórcio retém em garantia do contrato (retenção contratual do fornecedor).
+                               Para o saldo da compra ela se comporta como a retenção de impostos: não é pagamento ao fornecedor e QUITA a compra (saldo = negociado − pagamentos − retenções − descontos − retenções contratuais); `x.rc` é o quanto da compra ficou em retenção contratual.
+                               RCok = o banco já aceita o tipo (a função reidi_retencao_contratual_ativa() existe e confere a regra); sem isso o site não oferece a retenção contratual.
    • bases · reidi_config    → parâmetros do relatório (documento, data de referência, horizonte, saldo, responsáveis)
    O relatório lê SEMPRE daqui: quem lança, o dado vale para todos. A tela se atualiza sozinha (Realtime do Supabase +
    conferência a cada 30 s como reforço). Também gera a planilha no modelo "Projeção Mensal de Compras REIDI" (exportar).
@@ -43,12 +46,13 @@ const RDB = {
   PT: 'reidi_pagamentos', PGok: false, /* PGok = a tabela de pagamentos existe no banco (modo novo); false = modo antigo */
   TPok: false, /* TPok = a coluna tipo (retenção de impostos) existe em reidi_pagamentos */
   DSok: false, _dsT: 0, /* DSok = o banco aceita o tipo 'desconto' (pedido CC: reidi-desconto.sql); _dsT = quando foi a última pergunta ao banco (só pergunta a cada 60 s enquanto a resposta é "não") */
+  RCok: false, _rcT: 0, /* RCok = o banco aceita o tipo 'retencao_contratual' (pedido DA: reidi-retencao-contratual.sql); _rcT = quando foi a última pergunta ao banco (só pergunta a cada 60 s enquanto a resposta é "não") */
   HIok: true, /* HIok = a coluna historico (OBSERVAÇÃO da planilha modelo) existe em reidi_compras; true até a primeira carga */
   L: [], PG: [], C: null, Ct: '', ok: false, ouv: [], _ch: null, _ch2: null, _tm: null, _sig: '', _busy: false, _again: false,
   cli() { return typeof sb_ != 'undefined' && sb_ ? sb_ : null },
   /* linha do banco → formato usado pelos módulos */
   de(r) { const vo = +r.valor_original, vn = +r.valor_negociado, I = this.ident(vo, vn); /* pc = alíquota de referência e pa = % aplicado, SEMPRE pelo cálculo reverso (a coluna pc do banco é só um espelho) */
-    return { id: r.id, f: r.fornecedor, i: r.item || '', cat: r.categoria || '', ped: r.pedido || '', dt: String(r.data_prevista).slice(0, 10), pc: I.al, pa: I.pa, rp: r.responsavel || '', vo, vn, ba: String(r.data_base || r.data_prevista).slice(0, 10), st: r.status == 'Pago' ? 'Pago' : r.status == 'Parcial' ? 'Parcial' : 'A pagar', pgs: [], pago: 0, ret: 0, dsc: 0, sd: vn, pf: 0, up: '', cp: r.criado_por || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', hi: Array.isArray(r.historico) ? r.historico : [] } },   /* hi = histórico gravado pelo banco (supabase/reidi-observacao.sql): novo lançamento e alterações de valor/data; alimenta a coluna OBSERVAÇÃO da planilha (modelo) */
+    return { id: r.id, f: r.fornecedor, i: r.item || '', cat: r.categoria || '', ped: r.pedido || '', dt: String(r.data_prevista).slice(0, 10), pc: I.al, pa: I.pa, rp: r.responsavel || '', vo, vn, ba: String(r.data_base || r.data_prevista).slice(0, 10), st: r.status == 'Pago' ? 'Pago' : r.status == 'Parcial' ? 'Parcial' : 'A pagar', pgs: [], pago: 0, ret: 0, dsc: 0, rc: 0, sd: vn, pf: 0, up: '', cp: r.criado_por || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '', hi: Array.isArray(r.historico) ? r.historico : [] } },   /* hi = histórico gravado pelo banco (supabase/reidi-observacao.sql): novo lançamento e alterações de valor/data; alimenta a coluna OBSERVAÇÃO da planilha (modelo) */
   /* o status só é enviado no modo antigo: com a tabela de pagamentos o banco CALCULA o status (qualquer valor enviado seria ignorado) */
   para(x) { const vo = Math.round(x.vo * 100) / 100, vn = Math.round(x.vn * 100) / 100, o = { fornecedor: String(x.f || '').trim().toUpperCase(), item: String(x.i || '').trim().toUpperCase(), categoria: String(x.cat || '').trim() || 'Previsão', pedido: String(x.ped || '').trim().toUpperCase(), data_prevista: x.dt, pc: this.ident(vo, vn).al, responsavel: String(x.rp || '').trim(), valor_original: vo, valor_negociado: vn, data_base: x.ba }; if (!this.PGok) o.status = x.st == 'Pago' ? 'Pago' : 'A pagar'; return o },
   /* ---------- pagamentos parciais ---------- */
@@ -56,9 +60,10 @@ const RDB = {
   semTabela(e) { return /PGRST205|PGRST200|42P01|schema cache|does not exist|could not find the table/i.test(String((e && (e.message || e.code)) || e || '') + ' ' + String((e && e.code) || '')) },
   ehRet(p) { return !!p && p.t == 'retencao' },
   ehDesc(p) { return !!p && p.t == 'desconto' },
-  semPag(p) { return this.ehRet(p) || this.ehDesc(p) }, /* lançamento que QUITA a compra sem ser pagamento ao fornecedor: retenção de impostos ou desconto */
-  temSP(x) { return !!x && ((+x.ret || 0) > 0 || (+x.dsc || 0) > 0) }, /* a compra tem retenção e/ou desconto (o valor "pago" dela é, na verdade, "quitado") */
-  dePag(r) { return { id: r.id, cid: r.compra_id, d: String(r.data_pagamento).slice(0, 10), v: +r.valor || 0, t: r.tipo == 'retencao' ? 'retencao' : r.tipo == 'desconto' ? 'desconto' : 'pagamento', obs: r.obs || '', cp: r.criado_por || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '' } },
+  ehRC(p) { return !!p && p.t == 'retencao_contratual' },
+  semPag(p) { return this.ehRet(p) || this.ehDesc(p) || this.ehRC(p) }, /* lançamento que QUITA a compra sem ser pagamento ao fornecedor: retenção de impostos, desconto ou (pedido DA) retenção contratual */
+  temSP(x) { return !!x && ((+x.ret || 0) > 0 || (+x.dsc || 0) > 0 || (+x.rc || 0) > 0) }, /* a compra tem retenção, desconto e/ou retenção contratual (o valor "pago" dela é, na verdade, "quitado") */
+  dePag(r) { return { id: r.id, cid: r.compra_id, d: String(r.data_pagamento).slice(0, 10), v: +r.valor || 0, t: r.tipo == 'retencao' ? 'retencao' : r.tipo == 'desconto' ? 'desconto' : r.tipo == 'retencao_contratual' ? 'retencao_contratual' : 'pagamento', obs: r.obs || '', cp: r.criado_por || '', cn: r.criado_por_nome || '', ce: r.criado_em || '', an: r.atualizado_por_nome || '', ae: r.atualizado_em || '' } },
   /* liga cada pagamento à sua compra e CALCULA pago, saldo, % pago, último pagamento e status (A pagar · Parcial · Pago).
      Modo antigo (sem a tabela): compra "Pago" vale como 1 pagamento integral na data do calendário (dia 1–15 → 15 · 16–fim → último dia do mês). */
   anexar(L, PG) {
@@ -68,7 +73,7 @@ const RDB = {
       if (!this.PGok) ps = x.st == 'Pago' && x.vn > 0 ? [{ id: 'sint-' + x.id, cid: x.id, d: this.pagto(x.dt), v: x.vn, t: 'pagamento', obs: 'Pagamento integral (modo antigo)', cp: '', cn: '', ce: x.ce, an: '', ae: x.ae, sint: true }] : [];
       ps.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.ce < b.ce ? -1 : a.ce > b.ce ? 1 : 0);
       const vn = this.c(x.vn), pg = ps.reduce((t, p) => t + this.c(p.v), 0);
-      x.pgs = ps; x.pago = this.r2(pg); x.ret = this.r2(ps.reduce((t, p) => t + (this.ehRet(p) ? this.c(p.v) : 0), 0)); x.dsc = this.r2(ps.reduce((t, p) => t + (this.ehDesc(p) ? this.c(p.v) : 0), 0)); x.sd = this.r2(vn - pg); x.pf = vn > 0 ? Math.min(1, pg / vn) : (x.st == 'Pago' ? 1 : 0); x.up = ps.length ? ps[ps.length - 1].d : '';
+      x.pgs = ps; x.pago = this.r2(pg); x.ret = this.r2(ps.reduce((t, p) => t + (this.ehRet(p) ? this.c(p.v) : 0), 0)); x.dsc = this.r2(ps.reduce((t, p) => t + (this.ehDesc(p) ? this.c(p.v) : 0), 0)); x.rc = this.r2(ps.reduce((t, p) => t + (this.ehRC(p) ? this.c(p.v) : 0), 0)); x.sd = this.r2(vn - pg); x.pf = vn > 0 ? Math.min(1, pg / vn) : (x.st == 'Pago' ? 1 : 0); x.up = ps.length ? ps[ps.length - 1].d : '';
       x.st = vn > 0 ? (pg >= vn ? 'Pago' : pg > 0 ? 'Parcial' : 'A pagar') : (x.st == 'Pago' ? 'Pago' : 'A pagar')
     });
     return L
@@ -77,7 +82,7 @@ const RDB = {
   msg(e) {
     const m = String((e && (e.message || e.error_description || e.error)) || e || ''), cd = String((e && e.code) || '');
     if (/PGRST204|42703/.test(cd) || /column.*\btipo\b|\btipo\b.*column/i.test(m)) return this.MSG_RET; /* a coluna tipo não existe: vem antes de semTabela (a mensagem do Postgres também diz "does not exist") */
-    if (/reidi_pagamentos_tipo_check/i.test(m)) return this.MSG_DESC; /* o banco ainda não aceita o tipo 'desconto' (pedido CC) */
+    if (/reidi_pagamentos_tipo_check/i.test(m)) return this.DSok && !this.RCok ? this.MSG_RC : this.MSG_DESC; /* a trava do tipo recusou: o desconto ainda não está ativo (pedido CC) ou, já com o desconto, a retenção contratual não (pedido DA) */
     if (this.semTabela(e)) return 'Os pagamentos parciais ainda não foram ativados no banco: execute supabase/reidi-pagamentos.sql no Supabase.';
     if (/Sem permiss|42501|row-level security|permission denied|not authorized/i.test(m + ' ' + cd)) return 'Sem permissão para esta operação (quem lança só altera os pagamentos das compras em que é o Responsável).';
     if (/valor_check/i.test(m)) return 'O valor pago precisa ser maior que zero.';
@@ -86,21 +91,23 @@ const RDB = {
   },
   MSG_RET: 'A retenção de impostos ainda não foi ativada no banco: execute supabase/reidi-retencao.sql no Supabase.',
   MSG_DESC: 'O desconto ainda não foi ativado no banco: execute supabase/reidi-desconto.sql no Supabase.',
+  MSG_RC: 'A retenção contratual ainda não foi ativada no banco: execute supabase/reidi-retencao-contratual.sql no Supabase.',
   /* confere um pagamento (ou retenção de impostos, x.t = 'retencao') antes de enviar (o banco confere de novo). idEdit = lançamento que está sendo editado (não conta como "já pago") */
   valida(x, cid, idEdit) {
     const k = this.L.find(r => r.id == cid); if (!k) return 'Compra não encontrada.';
-    const ret = this.ehRet(x), dsc = this.ehDesc(x), dt = ret ? 'da retenção' : dsc ? 'do desconto' : 'do pagamento', vl = ret ? 'retido' : dsc ? 'do desconto' : 'pago';
+    const ret = this.ehRet(x), dsc = this.ehDesc(x), rc = this.ehRC(x), dt = ret ? 'da retenção' : dsc ? 'do desconto' : rc ? 'da retenção contratual' : 'do pagamento', vl = ret ? 'retido' : dsc ? 'do desconto' : rc ? 'da retenção contratual' : 'pago';
     if (ret && !this.TPok) return this.MSG_RET;
     if (dsc && !(this.TPok && this.DSok)) return this.MSG_DESC;
+    if (rc && !(this.TPok && this.DSok && this.RCok)) return this.MSG_RC; /* a retenção contratual só vale com a coluna tipo, o desconto e o SQL dela ativos (o SQL dela confere o desconto antes) */
     if (!/^\d{4}-\d{2}-\d{2}$/.test(x.d || '') || isNaN(new Date(x.d + 'T12:00:00Z')) || x.d < '2000-01-01') return 'Informe a data ' + dt + '.';
     if (x.d > this.hoje()) return 'A data ' + dt + ' não pode ser futura.';
     if (typeof x.v != 'number' || !isFinite(x.v) || x.v <= 0 || x.v >= 1e13) return 'Informe o valor ' + vl + ' (maior que zero).';
     if (String(x.obs || '').length > 300) return 'A observação passa de 300 caracteres.';
     const ja = k.pgs.filter(p => p.id != idEdit).reduce((t, p) => t + this.c(p.v), 0), sd = this.c(k.vn) - ja;
-    if (this.c(x.v) > sd) return 'O valor ' + vl + ' (' + f(x.v) + ') passa do saldo da compra (' + f(this.r2(sd)) + '). Total negociado ' + f(k.vn) + ', já ' + (ret ? 'quitado (pago + retido) ' : dsc ? 'quitado ' : 'pago ') + f(this.r2(ja)) + '. Se o valor combinado mudou, edite o valor negociado da compra.';
+    if (this.c(x.v) > sd) return 'O valor ' + vl + ' (' + f(x.v) + ') passa do saldo da compra (' + f(this.r2(sd)) + '). Total negociado ' + f(k.vn) + ', já ' + (ret ? 'quitado (pago + retido) ' : dsc || rc ? 'quitado ' : 'pago ') + f(this.r2(ja)) + '. Se o valor combinado mudou, edite o valor negociado da compra.';
     return ''
   },
-  campos(x) { const o = { data_pagamento: x.d, valor: this.r2(this.c(x.v)), obs: String(x.obs || '').trim().toUpperCase() }; if (this.TPok) o.tipo = this.ehRet(x) ? 'retencao' : this.ehDesc(x) ? 'desconto' : 'pagamento'; return o }, /* sem a coluna tipo (SQL não rodado) não envia nada novo */
+  campos(x) { const o = { data_pagamento: x.d, valor: this.r2(this.c(x.v)), obs: String(x.obs || '').trim().toUpperCase() }; if (this.TPok) o.tipo = this.ehRet(x) ? 'retencao' : this.ehDesc(x) ? 'desconto' : this.ehRC(x) ? 'retencao_contratual' : 'pagamento'; return o }, /* sem a coluna tipo (SQL não rodado) não envia nada novo */
   async pagar(cid, x) {
     if (!this.PGok) throw new Error(this.msg({ code: 'PGRST205' })); const e = this.valida(x, cid); if (e) throw new Error(e);
     const r = await this.cli().from(this.PT).insert({ compra_id: cid, ...this.campos(x) }).select().single(); if (r.error) throw new Error(this.msg(r.error));
@@ -206,10 +213,11 @@ const RDB = {
     this.HIok = QD.length ? 'historico' in QD[0] : true; /* HIok = a coluna historico existe no banco (pedido CB: reidi-observacao.sql); sem ela a coluna OBSERVAÇÃO da planilha sai vazia e a tela avisa */
     this.TPok = this.PGok ? (PG.length ? PG.some(r => 'tipo' in r) : await this.sondaTipo()) : false;
     this.DSok = this.TPok ? (PG.some(r => r.tipo == 'desconto') || await this.sondaDesc()) : false; /* pedido CC: já há desconto lançado = o banco aceita; senão pergunta (reidi_desconto_ativo) */ /* com lançamentos, a coluna aparece (ou não) nas linhas lidas; sem nenhum, pergunta ao banco */
+    this.RCok = this.DSok ? (PG.some(r => r.tipo == 'retencao_contratual') || await this.sondaRC()) : false; /* pedido DA: idem para a retenção contratual (reidi_retencao_contratual_ativa); ela só vale com o desconto ativo */
     if (this.restrito()) { QD = QD.filter(r => this.doResp(r.responsavel)); const meus = new Set(QD.map(r => r.id)); PG = PG.filter(p => meus.has(p.compra_id)) } /* pedido BU */
     const L = this.anexar(QD.map(r => this.de(r)), PG); let C = null, Ct = '';
     try { const r = await BASE.ler(this.CFG); if (r && r.dados) { C = r.dados; Ct = r.atualizado_em || '' } } catch (e) { } /* o Lançador também lê os parâmetros (reidi_config) para ver o relatório */
-    const sig = JSON.stringify([L.map(x => [x.id, x.ae]), PG.map(p => [p.id, p.atualizado_em]), Ct, this.PGok, this.TPok, this.DSok]), mudou = sig != this._sig;
+    const sig = JSON.stringify([L.map(x => [x.id, x.ae]), PG.map(p => [p.id, p.atualizado_em]), Ct, this.PGok, this.TPok, this.DSok, this.RCok]), mudou = sig != this._sig;
     this.L = L; this.PG = PG; this.C = C; this.Ct = Ct; this.ok = true; this._sig = sig; this.iniciar(); if (this.PGok) this.iniciarPag(); if (mudou) this.avisa(); return mudou
   },
   /* a coluna tipo existe? só o erro de "coluna inexistente" diz que não; qualquer outra falha (rede) mantém o que já se sabia */
@@ -221,6 +229,11 @@ const RDB = {
   async sondaDesc() {
     if (this.DSok) return true; const ag = Date.now(); if (this._dsT && ag - this._dsT < 60000) return false; this._dsT = ag;
     try { const r = await this.cli().rpc('reidi_desconto_ativo'); if (r.error) return /PGRST202|42883|could not find the function|does not exist|not found/i.test(String(r.error.code || '') + ' ' + String(r.error.message || '')) ? false : this.DSok; return r.data === true } catch (e) { return this.DSok }
+  },
+  /* o banco aceita o tipo 'retencao_contratual'? (pedido DA) Mesma regra da sondaDesc: a função reidi_retencao_contratual_ativa() só existe depois do reidi-retencao-contratual.sql e devolve true quando a trava do tipo inclui a retenção contratual. */
+  async sondaRC() {
+    if (this.RCok) return true; const ag = Date.now(); if (this._rcT && ag - this._rcT < 60000) return false; this._rcT = ag;
+    try { const r = await this.cli().rpc('reidi_retencao_contratual_ativa'); if (r.error) return /PGRST202|42883|could not find the function|does not exist|not found/i.test(String(r.error.code || '') + ' ' + String(r.error.message || '')) ? false : this.RCok; return r.data === true } catch (e) { return this.RCok }
   },
   avisa() { this.ouv.forEach(o => { try { o.fn() } catch (e) { console.error(e) } }) },
   /* fn é chamada quando algo muda; vis() diz se a tela daquele módulo está aberta (só então confere a cada 30 s) */

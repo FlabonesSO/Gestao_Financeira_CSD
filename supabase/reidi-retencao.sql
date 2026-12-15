@@ -50,7 +50,7 @@ begin
     new.criado_em       := old.criado_em;
   end if;
   new.obs                 := btrim(coalesce(new.obs, ''));
-  new.tipo                := coalesce(new.tipo, 'pagamento');      -- 'pagamento', 'retencao' ou 'desconto' (a tabela confere); vazio vale pagamento
+  new.tipo                := coalesce(new.tipo, 'pagamento');      -- 'pagamento', 'retencao', 'desconto' ou 'retencao_contratual' (a tabela confere); vazio vale pagamento
   new.atualizado_por      := auth.uid();
   new.atualizado_por_nome := coalesce(v_nome, new.atualizado_por_nome);
   new.atualizado_em       := now();
@@ -62,12 +62,12 @@ begin
   end if;
   select coalesce(sum(p.valor), 0) into v_outros from public.reidi_pagamentos p
    where p.compra_id = new.compra_id and p.id is distinct from new.id;
-  -- pagamento, retenção de impostos E desconto quitam a compra: o limite vale para a SOMA dos três
+  -- pagamento, retenção de impostos, desconto E retenção contratual quitam a compra: o limite vale para a SOMA dos quatro
   if v_outros + new.valor > v_vn then
-    v_rot := case new.tipo when 'retencao' then 'valor retido' when 'desconto' then 'valor do desconto' else 'valor pago' end;
+    v_rot := case new.tipo when 'retencao' then 'valor retido' when 'desconto' then 'valor do desconto' when 'retencao_contratual' then 'valor da retenção contratual' else 'valor pago' end;
     raise exception 'O % (%) passa do saldo da compra (%). Total negociado %, já %.',
       v_rot, public.fmt_brl(new.valor), public.fmt_brl(v_vn - v_outros), public.fmt_brl(v_vn),
-      case new.tipo when 'retencao' then 'quitado (pago + retido) ' when 'desconto' then 'quitado ' else 'pago ' end || public.fmt_brl(v_outros)
+      case new.tipo when 'retencao' then 'quitado (pago + retido) ' when 'desconto' then 'quitado ' when 'retencao_contratual' then 'quitado ' else 'pago ' end || public.fmt_brl(v_outros)
       using errcode = '23514', hint = 'reidi_pagamento_acima_do_saldo';
   end if;
   return new;
@@ -89,13 +89,13 @@ begin
   select coalesce(sum(p.valor), 0) into v_pago from public.reidi_pagamentos p where p.compra_id = r.compra_id;
 
   v_ev := case tg_op when 'INSERT' then 'REIDI: registrou ' when 'UPDATE' then 'REIDI: alterou ' else 'REIDI: excluiu ' end
-       || case r.tipo when 'retencao' then 'retenção de impostos ' when 'desconto' then 'desconto ' else 'pagamento ' end
+       || case r.tipo when 'retencao' then 'retenção de impostos ' when 'desconto' then 'desconto ' when 'retencao_contratual' then 'retenção contratual ' else 'pagamento ' end
        || public.fmt_brl(r.valor) || ' em ' || to_char(r.data_pagamento, 'DD/MM/YYYY');
   if tg_op = 'UPDATE' and (old.valor is distinct from new.valor or old.data_pagamento is distinct from new.data_pagamento) then
     v_ev := v_ev || ' (antes: ' || public.fmt_brl(old.valor) || ' em ' || to_char(old.data_pagamento, 'DD/MM/YYYY') || ')';
   end if;
   if tg_op = 'UPDATE' and old.tipo is distinct from new.tipo then
-    v_ev := v_ev || ' (era ' || case old.tipo when 'retencao' then 'retenção de impostos' when 'desconto' then 'desconto' else 'pagamento' end || ')';
+    v_ev := v_ev || ' (era ' || case old.tipo when 'retencao' then 'retenção de impostos' when 'desconto' then 'desconto' when 'retencao_contratual' then 'retenção contratual' else 'pagamento' end || ')';
   end if;
   v_ev := v_ev || ' · saldo ' || public.fmt_brl(v_vn - v_pago) || ' · ' || v_forn || coalesce(' · ' || nullif(btrim(v_item), ''), '');
   insert into public.auditoria (usuario, evento) values (coalesce(v_login, 'sistema'), left(v_ev, 200));
