@@ -866,8 +866,22 @@
     for(let m=mk[0];m<=mk[mk.length-1];m=prox(m)){const q={};ck.forEach(k=>{ac[k]+=nt[k][m]||0;if(achou[k])q[k]=r2(ac[k]/100)});saldos[m]=q}}
    return{ok:true,vazio:false,ate:maxD(),em:NUV,meses,cats,lanc,saldos,plano:[...new Set(Object.values(PL).filter(Boolean))],erro,
     fonte:{cliente:o.cliente||'',contas:(o.contas||[]).map(x=>({c:x,achou:!!achou[nc(x)]})),nEnt,nSai,hcv:!!HCV}}}
-  finally{R=r0;IV=i0}}
- window.dash={rxp:rxpLe,confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},
+ finally{R=r0;IV=i0}}
+ /* LEITOR da Prestação de Contas (pedido DB · V87) — SOMENTE LEITURA, não desenha nada nem muda filtro, aba ou conta do Dashboard. Devolve os pagamentos (origem Pagar) do tipo PA = adiantamento, de TODAS as contas,
+    para o módulo Prestação de Contas oferecer o vínculo de cada PA a quem recebeu o adiantamento (o FORNECEDOR da linha). Carrega a base como o rxp() (cache do navegador; sem base baixa a publicada; com base, só confere o carimbo)
+    e exige a base completa (dash.ver): quem só tem “Somente a aba Saída · Fornecedores” recebe { ok:false, motivo:'fornecedores' }. Mesmo título + parcela + conta em mais de uma linha vira UMA (valores somados, data da primeira).
+    Devolve { ok, vazio, ate: última data da base, em: publicada em, lanc: [{ d: data AAAA-MM-DD, f: fornecedor, h: histórico, ti: título, pa: parcela, co: conta, bk: banco, v: valor em R$ (positivo) }] }. Sem permissão ou com erro, { ok:false, erro }. */
+ async function paLe(){
+  if(soFor())return{ok:false,motivo:'fornecedores'};
+  prepara();const c=nv();let erro='';
+  if(c)try{if(!RA.length)await rxpCarga(c);else{const q=await c.from(TB).select('atualizado_em').eq('id',1).maybeSingle();if(q.error)throw q.error;if(q.data&&q.data.atualizado_em&&q.data.atualizado_em!=NST)await rxpCarga(c)}}catch(e){erro=e&&e.message||String(e)}
+  if(!RA.length)return erro?{ok:false,erro}:{ok:true,vazio:true};
+  const t=x=>String(x==null?'':x).trim(),m=new Map();
+  RA.forEach(r=>{if(r[0]!='P'||N(t(r[6]))!='pa')return;const k=t(r[7]).toLowerCase()+'|'+t(r[8]).toLowerCase()+'|'+nc(r[9]),x=m.get(k);
+   if(x){x.v=r2(x.v+r[5]);if(r[1]<x.d)x.d=r[1]}else m.set(k,{d:r[1],f:nome(r),h:t(r[3]),ti:t(r[7]),pa:t(r[8]),co:t(r[9]),bk:bnk(r),v:r2(r[5])})});
+  const lanc=[...m.values()].filter(x=>x.v>0).sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.ti<b.ti?-1:a.ti>b.ti?1:0);
+  return{ok:true,vazio:false,ate:maxD(),em:NUV,lanc,erro}}
+ window.dash={rxp:rxpLe,pa:paLe,confere,abc:abcCalc,sm(){SUPALL=!SUPALL;const y=window.scrollY;quieto(refresh);window.scrollTo(0,y)},show(){render();nuvem()},pronto(){prepara()},t(x){if(soFor()&&x!='for')return;CTO=false;if(TODAS(x)&&!TODAS(tab)){CTP=CT;CT='';flt()}else if(TODAS(x)&&x!=tab){CT='';flt()}else if(!TODAS(x)&&TODAS(tab)){CT=CTP;flt()}MT[tab]=M;M=x in MT?MT[x]:(tab=x,dM());tab=x;render()},
   /* Visão executiva · período De/Até: pd = lista De/Até · pdp = atalhos (all = todos os meses, pad = padrão) · pm = mês do cabeçalho da tabela (1 mês; de novo volta) · ord = ordenar a tabela pelo valor da coluna */
   pd(k,v){const t=PER.set(pdNow(),k,v);PD=PER.igual(t,pdPad())?null:t;render()},
   pdp(a){const ms=allM(),t=a=='all'&&ms.length?{de:ms[0],ate:ms[ms.length-1]}:null;PD=t&&!PER.igual(t,pdPad())?t:null;render()},

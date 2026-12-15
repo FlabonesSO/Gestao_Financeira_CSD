@@ -40,7 +40,8 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver','rxp.ver']::text[];       -- nd.* = Controle de Aportes
+               'docs.ver','rxp.ver',
+               'prest.ver','prest.lancar','prest.excluir']::text[];       -- nd.* = Controle de Aportes
 $$;
 create or replace function public.perm_fechamento(p_perm text[])
 returns text[] language sql immutable set search_path = public as $$
@@ -55,6 +56,7 @@ returns text[] language sql immutable set search_path = public as $$
     union select 'dash.ver'    where p_perm && array['dash.publicar']
     union select 'seg.ver'     where p_perm && array['seg.lancar','seg.excluir']
     union select 'nd.ver'      where p_perm && array['nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']
+    union select 'prest.ver'   where p_perm && array['prest.lancar','prest.excluir']
   ) s
   where not (k = 'dash.fornecedores' and p_perm && array['dash.ver','dash.publicar']);
 $$;

@@ -34,6 +34,8 @@
 --                        relatório (as tabelas e o armazenamento são do doc-assinados.sql; as regras de leitura por permissão vêm do docs-permissao.sql). Anexar e excluir continuam SÓ do administrador.
 --                        O perfil Visualização (viewer) já nasce com o docs.ver, para ver as assinaturas de aprovação; os demais perfis só ganham se o administrador marcar.
 --   rxp.ver              Realizado x Projetado: abrir o relatório e exportar (pedido CN). Os números vêm do Dashboard (dash.ver) e da Programação Quadrimestral (fluxo.ver), cujas regras de leitura continuam valendo; nenhum perfil nasce com ele (o administrador marca em Usuários).
+--   prest.ver            Prestação de Contas: ver os PA vinculados, os comprovantes e as devoluções; visualizar/baixar anexos; exportar   prest.lancar  vincular PA do Dashboard, lançar/editar comprovantes e devoluções, anexar
+--   prest.excluir        Prestação de Contas: excluir comprovantes/devoluções (com os anexos) e desvincular PA sem lançamentos   (as tabelas e o armazenamento são criados pelo prestacao-contas.sql, que roda DEPOIS deste)
 --   (Usuários, Termo para assinatura e "Planilha (modelo)" do REIDI continuam exclusivos do administrador.)
 --   Quem recebe uma ação (publicar, anexar, lançar...) recebe junto a permissão de ver do mesmo relatório.
 --   O Dashboard "somente Fornecedores" NÃO lê a base completa (public.dashboard_dados): lê só a cópia com os pagamentos a fornecedores,
@@ -50,7 +52,8 @@ returns text[] language sql immutable set search_path = public as $$
                'reidi.ver','reidi.parametros','lanc.lancar','fluxo.ver','fluxo.publicar','dash.ver','dash.fornecedores','dash.publicar',
                'seg.ver','seg.lancar','seg.excluir',
                'nd.ver','nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar',
-               'docs.ver','rxp.ver']::text[];
+               'docs.ver','rxp.ver',
+               'prest.ver','prest.lancar','prest.excluir']::text[];
 $$;
 
 -- permissões iniciais de cada perfil (iguais ao acesso que cada perfil sempre teve)
@@ -80,6 +83,7 @@ returns text[] language sql immutable set search_path = public as $$
     union select 'dash.ver'    where p_perm && array['dash.publicar']
     union select 'seg.ver'     where p_perm && array['seg.lancar','seg.excluir']
     union select 'nd.ver'      where p_perm && array['nd.mes','nd.acumulado','nd.lancar','nd.excluir','nd.importar']
+    union select 'prest.ver'   where p_perm && array['prest.lancar','prest.excluir']
   ) s
   where not (k = 'dash.fornecedores' and p_perm && array['dash.ver','dash.publicar']);
 $$;
@@ -274,6 +278,11 @@ begin
   if to_regprocedure('public.fluxo_bases_politicas()') is not null then
     perform public.fluxo_bases_politicas();
   end if;
+
+  -- Prestação de Contas (prestacao-contas.sql): PA vinculados, comprovantes, devoluções e anexos — ver = prest.ver · vincular/lançar/anexar = prest.lancar · excluir = prest.excluir
+  if to_regprocedure('public.prestacao_politicas()') is not null then
+    perform public.prestacao_politicas();
+  end if;
 end;
 $$;
 -- só o dono do banco (SQL Editor) executa; o navegador nunca chama esta função
@@ -357,12 +366,16 @@ begin
       ('storage','objects','seguros_comp_select'), ('storage','objects','seguros_comp_insert'), ('storage','objects','seguros_comp_delete'),
       ('storage','objects','receber_comp_select'), ('storage','objects','receber_comp_insert'), ('storage','objects','receber_comp_delete'),
       ('public','fluxo_bases_anexadas','fluxo_bases_select'), ('public','fluxo_bases_anexadas','fluxo_bases_insert'), ('public','fluxo_bases_anexadas','fluxo_bases_delete'),
-      ('storage','objects','fluxo_bases_arq_select'), ('storage','objects','fluxo_bases_arq_insert'), ('storage','objects','fluxo_bases_arq_delete')
+      ('storage','objects','fluxo_bases_arq_select'), ('storage','objects','fluxo_bases_arq_insert'), ('storage','objects','fluxo_bases_arq_delete'),
+      ('public','prestacao_adiantamentos','prest_pa_select'), ('public','prestacao_adiantamentos','prest_pa_insert'), ('public','prestacao_adiantamentos','prest_pa_update'), ('public','prestacao_adiantamentos','prest_pa_delete'),
+      ('public','prestacao_lancamentos','prest_lanc_select'), ('public','prestacao_lancamentos','prest_lanc_insert'), ('public','prestacao_lancamentos','prest_lanc_update'), ('public','prestacao_lancamentos','prest_lanc_delete'),
+      ('storage','objects','prest_arq_select'), ('storage','objects','prest_arq_insert'), ('storage','objects','prest_arq_delete')
     ) as t(sch, tab, pol)
     where to_regclass(t.sch || '.' || t.tab) is not null
       and (t.pol not like 'seguros\_comp\_%' or to_regclass('public.seguros_empresas') is not null)
       and (t.pol not like 'receber\_comp\_%' or to_regprocedure('public.receber_comprovantes_politicas()') is not null)
       and (t.pol not like 'fluxo\_bases\_%' or to_regprocedure('public.fluxo_bases_politicas()') is not null)
+      and (t.pol not like 'prest\_%' or to_regprocedure('public.prestacao_politicas()') is not null)
   loop
     if not exists (
       select 1 from pg_policies p

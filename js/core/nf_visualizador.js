@@ -1,7 +1,8 @@
 /* Visualizador de arquivos — abre o arquivo NA TELA, sem baixar (PDF, imagem PNG/JPG/WEBP ou XML). O botão de baixar continua ao lado.
-   Usado por Faturas Emitidas (linha e histórico), Fundo de Reserva (faixa "NF da emissão"), Contas a Receber (NF) e Seguros (comprovantes de pagamento).
+   Usado por Faturas Emitidas (linha e histórico), Fundo de Reserva (faixa "NF da emissão"), Contas a Receber (NF), Seguros (comprovantes de pagamento) e Prestação de Contas (anexos dos comprovantes e devoluções).
    • NF: o arquivo vem do armazenamento privado "faturas-nf" pelo mesmo caminho do download: só entrega para quem tem a permissão fat.ver (regra do banco).
    • Comprovante de Seguros: vem do armazenamento privado "seguros-comprovantes": só entrega para quem tem seg.ver (regra do banco).
+   • Anexo da Prestação de Contas: vem do armazenamento privado "prestacao-comprovantes": só entrega para quem tem prest.ver (regra do banco).
    • PDF → visualizador do próprio navegador (blob local, nada é enviado a terceiros) · imagem → <img> · XML → texto indentado (nunca é executado como página).
    Uso: NFV.abrir(idDaNF[, versão])   ·   NFV.abrirArquivo({ titulo, sub, nome, tipo, obter, baixar, bloqueio, rotulo, t })   ·   NFV.fechar()
    Depende de: FDB (faturas_dados.js, só para NFV.abrir), PERM (permissoes.js), $ (app.js). */
