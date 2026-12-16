@@ -135,7 +135,7 @@
 
   /* ---------- estado ---------- */
   let SV = '', S = { tab: 'q', de: '', ate: '', mes: '', exp: false }, PEND = null, META = '', ST = '', MSG = '', ERR = false, CUR = null, CH = {}, OPEN = {}, FC = null, FP = null, QUIET = false, PUBP = false; /* FC = categoria filtrada · FP = início (data) da coluna/período filtrado — filtros só de tela, não são gravados */
-  let LD = '', LA = '', LO = 'T', LB = 'c', LK = '', LX = null; /* aba Lançamentos (pedido DD; DE; DF): LK = classe A/B/C escolhida no cartão da curva ABC (filtra a tabela ABC, a tabela de lançamentos e o gráfico de saídas por mês; vazio = todas) · LD/LA = datas escolhidas (vazio = o período do cabeçalho) · LO = origem T/P/O · LB = curva ABC por categoria (c, o padrão desde o pedido DF) ou fornecedor (f) · LX = os dados da tela — filtros só de tela, não são gravados */
+  let LD = '', LA = '', LO = 'T', LB = 'c', LK = '', LT = '', LX = null; /* aba Lançamentos (pedido DD; DE; DF; DI): LT = setor escolhido na lista suspensa (vazio = todos; SEMSET = lançamentos sem setor); LK = classe A/B/C escolhida no cartão da curva ABC (filtra a tabela ABC, a tabela de lançamentos e o gráfico de saídas por mês; vazio = todas) · LD/LA = datas escolhidas (vazio = o período do cabeçalho) · LO = origem T/P/O · LB = curva ABC por categoria (c, o padrão desde o pedido DF) ou fornecedor (f) · LX = os dados da tela — filtros só de tela, não são gravados */
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS)) || {}) } catch (e) { }
   const salva = () => { try { localStorage.setItem(LS, JSON.stringify({ tab: S.tab, de: S.de, ate: S.ate, mes: S.mes, pub: S.pub })) } catch (e) { } }, adm = () => PERM.tem('fluxo.publicar'); /* quem atualiza a base e os parâmetros (permissão "Atualizar a base e os parâmetros") */
   /* período publicado pelo admin (B.par.per): só vale se os dois meses existem na base; kPer identifica a publicação (S.pub = a última que esta pessoa já adotou) */
@@ -316,6 +316,14 @@
   /* curva ABC: agrupa os lançamentos por fornecedor (dim 'f') ou categoria (dim 'c'), soma o valor de cada um e ordena do maior para o menor.
      Só entram os grupos com soma POSITIVA (soma zero ou negativa — estorno maior que o gasto — não tem “peso” a classificar; ficam contados em ex).
      Classe pelo % acumulado ANTES de somar o grupo: A enquanto o acumulado anterior for menor que 80%, B abaixo de 95%, C no resto — o grupo que cruza 80% ainda é A. */
+  /* SETOR (pedido DI · V94): é o da coluna Setor da tabela — só os lançamentos de Outras Fontes têm setor (TOTVS fica sem). A lista suspensa mostra os setores do PERÍODO (nomes iguais com maiúscula/acento diferente contam como um só) e,
+     no fim, “Sem setor” (todos os TOTVS e os de Outras Fontes sem setor preenchido). O setor escolhido filtra a curva ABC, o gráfico, a tabela e as quantidades por origem; se o período mudar e ele não existir mais, volta a “todos”. */
+  const SEMSET = '@@sem', stNome = x => x.s == 'O' ? String(x.se || '').trim() : '', stChave = x => { const n = stNome(x); return n ? H(n) : SEMSET };
+  function lcSetores(L) {
+    const mp = new Map(); (L || []).forEach(x => { const k = stChave(x); let o = mp.get(k); if (!o) mp.set(k, o = { k, nome: k == SEMSET ? 'Sem setor' : stNome(x), n: 0 }); o.n++ });
+    const a = [...mp.values()].filter(o => o.k != SEMSET).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { sensitivity: 'base' })); if (mp.has(SEMSET)) a.push(mp.get(SEMSET)); return a;
+  }
+  const stRot = D => !D.lt ? '' : D.lt == SEMSET ? 'Sem setor' : 'Setor ' + D.ltn, /* o setor escolhido, em texto curto (títulos, rodapé, linha do período) */ stTag = D => D.lt ? ` <span class="text-xs font-normal text-slate-500">· ${esc(stRot(D))}</span>` : '';
   const abcNome = (x, d) => String((d == 'c' ? x.c : x.f) || '').trim() || ABCT[d][2]; /* o grupo de um lançamento na curva ABC (fornecedor ou categoria) */
   function abc(L, dim) {
     const d = dim == 'f' ? 'f' : 'c', mp = new Map();
@@ -328,17 +336,19 @@
   }
   /* os dados da aba, de uma vez: período, lançamentos do período (L), com o filtro de origem (F), meses do gráfico e a curva ABC de F */
   function lcDados() {
-    const p = lcPer(), L = IT.filter(x => x.d >= p.a && x.d <= p.b).sort(window.LANC.ordem), F0 = window.LANC.filtra(L, LO), ab = abc(F0, LB), vm = {};
+    const p = lcPer(), LP = IT.filter(x => x.d >= p.a && x.d <= p.b).sort(window.LANC.ordem), st = lcSetores(LP);
+    if (LT && !st.some(o => o.k == LT)) LT = ''; /* o setor escolhido não existe neste período: volta a mostrar todos */
+    const L = LT ? LP.filter(x => stChave(x) == LT) : LP, F0 = window.LANC.filtra(L, LO), ab = abc(F0, LB), vm = {};
     if (LK && !(ab.cls[LK] && ab.cls[LK].n)) LK = ''; /* a classe escolhida não existe mais neste filtro (período/origem mudou): volta a mostrar todas — senão a tela ficaria vazia sem o cartão para limpar */
     const ok = LK ? new Set(ab.it.filter(o => o.cl == LK).map(o => o.k)) : null, F = ok ? F0.filter(x => ok.has(H(abcNome(x, ab.d)))) : F0; /* F = o que a tabela de lançamentos e o gráfico mostram: os lançamentos do período/origem e, se há classe escolhida, só os dos itens dessa classe */
     F.forEach(x => { const m = x.d.slice(0, 7); vm[m] = (vm[m] || 0) + x.v });
-    const ms = lcMeses(p); return { p, L, res: window.LANC.resumo(L), F0, F, ms, vm: ms.map(m => r2(vm[m] || 0)), abc: ab, lk: LK }
+    const ms = lcMeses(p); return { p, L, st, lt: LT, ltn: LT ? st.find(o => o.k == LT).nome : '', res: window.LANC.resumo(L), F0, F, ms, vm: ms.map(m => r2(vm[m] || 0)), abc: ab, lk: LK }
   }
   const lcLin = C => x => `<tr class="border-t border-slate-200 dark:border-slate-800">${C.map(c => c.h(x)).join('')}</tr>`;
   function lcTab(D) {
     const LANC = window.LANC, C = LANC.colunas({ esc, brd: br, fn, cat: true }), A = window.ORDT ? ORDT.order(D.F, 'fluxo-lc', C.map(x => x.g)) : D.F;
     return `<table class="w-full text-xs" style="table-layout:fixed;min-width:${LCMIN}px" data-tab="lc" data-sort-key="fluxo-lc"><colgroup>${C.map(c => LCW[c.t] ? `<col style="width:${LCW[c.t]}px">` : '<col>').join('')}</colgroup><thead class="sticky top-0 z-[1] bg-slate-100 dark:bg-slate-800 uppercase text-slate-500"><tr>${C.map(LANC.th).join('')}</tr></thead>
-    <tbody>${A.slice(0, LIMD).map(lcLin(C)).join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">Nenhum lançamento${LO == 'T' ? '' : ' ' + (LO == 'P' ? LANC.ORIGEM.P : 'de ' + LANC.ORIGEM.O)}${LK ? ' da Classe ' + LK : ''} neste período.</td></tr>`}</tbody></table>`
+    <tbody>${A.slice(0, LIMD).map(lcLin(C)).join('') || `<tr><td class="px-2 py-6 text-center text-slate-500" colspan="${C.length}">Nenhum lançamento${LO == 'T' ? '' : ' ' + (LO == 'P' ? LANC.ORIGEM.P : 'de ' + LANC.ORIGEM.O)}${D.lt ? (D.lt == SEMSET ? ' sem setor' : ' do setor ' + esc(D.ltn)) : ''}${LK ? ' da Classe ' + LK : ''} neste período.</td></tr>`}</tbody></table>`
   }
   /* deixa a janela da tabela com a altura EXATA de 15 linhas (mais o cabeçalho): mede a linha de verdade, porque a altura depende do tema, da fonte e dos botões ⇅ do cabeçalho */
   function lcAlt() {
@@ -348,7 +358,7 @@
     } catch (e) { }
   }
   function lcBloco(D) {
-    const LANC = window.LANC, R = D.res, n = D.F.length, ex = (LO == 'T' ? '' : ' · ' + LANC.ORIGEM[LO]) + (D.lk ? ' · Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')' : '');
+    const LANC = window.LANC, R = D.res, n = D.F.length, ex = (LO == 'T' ? '' : ' · ' + LANC.ORIGEM[LO]) + (D.lt ? ' · ' + esc(stRot(D)) : '') + (D.lk ? ' · Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')' : '');
     return `${LANC.barra({ pre: 'fx-lo', on: 'fluxo.lo', atual: LO, res: R, fmt: f })}
     <div id="fx-lcw" class="overflow-auto rounded-lg border border-slate-200 dark:border-slate-800" style="max-height:${LCN * 29 + 36}px">${lcTab(D)}</div>
     <p id="fx-lcf" class="text-xs text-slate-500 mt-1.5">Exibindo <b>${n}</b> ${n == 1 ? 'lançamento' : 'lançamentos'}${ex} · soma <b>${f(LANC.resumo(D.F).T.s)}</b>${n > LCN ? ' · ' + LCN + ' linhas à vista: role a tabela para ver as demais' : ''}${n > LIMD ? ' · mostrando os ' + LIMD + ' primeiros' : ''}</p>`
@@ -360,7 +370,7 @@
     const FX = [ABCP[0], ABCP[1] - ABCP[0], 100 - ABCP[1]]; /* faixa de cada classe no cartão: A até 80% · B até 15% (de 80 a 95) · C até 5% (de 95 a 100) */
     const cards = ['A', 'B', 'C'].map((k, i) => `<button type="button" id="fx-lk-${k}" aria-pressed="${LK == k}" ${cl(k).n ? '' : 'disabled'} title="${cl(k).n ? (LK == k ? 'Clique para voltar a mostrar todas as classes' : 'Filtrar esta tabela, o gráfico de saídas por mês e a tabela de lançamentos (abaixo) só pela classe ' + k) : 'Nenhum item nesta classe'}" class="text-left rounded-xl border px-3 py-2 ${LK == k ? 'border-indigo-600 ring-2 ring-indigo-500 bg-indigo-500/10' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'} ${cl(k).n ? '' : 'opacity-50 cursor-not-allowed'}" onclick="fluxo.lk('${k}')"><div class="flex items-center gap-2"><span class="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 ${tom[k]}">Classe ${k}</span><span class="text-xs text-slate-500">até ${FX[i]}%</span></div>
       <div class="mt-1 text-lg font-bold leading-tight tabular-nums">${f(cl(k).v)}</div></button>`).join('');
-    return `<div class="card"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-semibold mr-auto">Curva ABC · ${nm[1]}</h2><div role="group" aria-label="Agrupar a curva ABC" class="flex gap-2">${tg('c', 'Por categoria')}${tg('f', 'Por fornecedor')}</div></div>
+    return `<div class="card"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-semibold mr-auto">Curva ABC · ${nm[1]}${stTag(D)}</h2><div role="group" aria-label="Agrupar a curva ABC" class="flex gap-2">${tg('c', 'Por categoria')}${tg('f', 'Por fornecedor')}</div></div>
       ${Ab.ex ? `<p id="fx-abcx" class="text-xs text-slate-500 mb-3 -mt-1">${Ab.ex} ${Ab.ex == 1 ? 'grupo ficou' : 'grupos ficaram'} fora por somar zero ou valor negativo (${f(Ab.exv)}).</p>` : ''}
       ${Ab.it.length ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">${cards}</div>
       ${LK ? `<div id="fx-lkf" class="flex flex-wrap items-center gap-2 mb-2 text-xs"><span class="inline-flex items-center gap-1 rounded-full bg-indigo-600 text-white pl-3 pr-1.5 py-0.5 font-semibold"><span class="font-normal opacity-80">Classe:</span> ${LK} · ${rows.length} ${rows.length == 1 ? nm[0].toLowerCase() : nm[1]}<button type="button" class="ml-0.5 w-5 h-5 rounded-full hover:bg-white/25 leading-none" aria-label="Limpar o filtro de classe" onclick="fluxo.lk('${LK}')">✕</button></span><span class="text-slate-500">O gráfico de saídas por mês e a tabela de lançamentos abaixo mostram só esta classe.</span></div>` : ''}
@@ -371,16 +381,18 @@
   function dynL() {
     ajusta(); if (!window.LANC) { LX = null; return `<div class="card text-sm"><b>⚠ Não abri os lançamentos:</b> falta carregar o arquivo js/core/lancamentos_origem.js. Atualize a página (Ctrl+F5); se continuar, envie o site completo de novo.</div>` }
     const D = LX = lcDados(), p = D.p, rm = RM(), mb = m => { const on = LD == m + '-01' && LA == m + '-' + pad(eom(m)); return `<button type="button" aria-pressed="${on}" class="px-2.5 py-1 rounded-md text-xs font-medium border ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'border-indigo-500/30 hover:bg-indigo-500/20'}" onclick="fluxo.lm('${m}')">${mlb(m)}</button>` },
-      inp = (id, k, v) => `<input type="date" id="${id}" class="inp !py-1 font-semibold" value="${v}" onchange="fluxo.lper('${k}',this.value)">`;
+      inp = (id, k, v) => `<input type="date" id="${id}" class="inp !py-1 font-semibold" value="${v}" onchange="fluxo.lper('${k}',this.value)">`,
+      setor = `<label class="text-xs font-semibold uppercase tracking-wide">Setor<span class="block mt-0.5"><select id="fx-lse" class="inp !py-1 font-semibold max-w-[220px]" title="Mostra só os lançamentos do setor escolhido (só Outras Fontes tem setor; os TOTVS ficam em “Sem setor”)" onchange="fluxo.ls(this.value)"><option value=""${D.lt ? '' : ' selected'}>Todos os setores</option>${D.st.map(o => `<option value="${esc(o.k)}"${o.k == D.lt ? ' selected' : ''}>${esc(o.nome)}</option>`).join('')}</select></span></label>`,
+      limpa = LD || LA || LO != 'T' || D.lk || D.lt ? `<button type="button" id="fx-lx" class="ml-auto self-center px-3 py-1 rounded-md text-xs font-semibold border border-indigo-600 text-indigo-700 dark:text-indigo-200 bg-white/70 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800" title="Volta ao período do cabeçalho, a todas as origens, a todos os setores e a todas as classes da curva ABC" onclick="fluxo.lx()">✕ Limpar filtros</button>` : '';
     return `<div id="fx-lf" class="rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-200 px-4 py-2.5">
       <div class="flex flex-wrap items-end gap-x-4 gap-y-2"><div class="text-xs font-bold uppercase tracking-wide self-center">📅 Período dos lançamentos</div>
         <label class="text-xs font-semibold uppercase tracking-wide">De<span class="block mt-0.5">${inp('fx-ld', 'ld', p.a)}</span></label>
         <label class="text-xs font-semibold uppercase tracking-wide">Até<span class="block mt-0.5">${inp('fx-la', 'la', p.b)}</span></label>
-        <div class="flex flex-wrap items-center gap-1.5 self-center"><button type="button" id="fx-lt" aria-pressed="${p.tela}" class="px-2.5 py-1 rounded-md text-xs font-medium border ${p.tela ? 'bg-indigo-600 text-white border-indigo-600' : 'border-indigo-500/30 hover:bg-indigo-500/20'}" title="Volta ao período do cabeçalho (De/Até em meses)" onclick="fluxo.ltela()">Período da tela</button>${rm.map(mb).join('')}</div></div>
-      <div id="fx-lfi" class="text-xs mt-1.5">${br(p.a)} a ${br(p.b)} · ${p.tela ? 'o período do cabeçalho (' + mlb(rm[0]) + (rm.length > 1 ? ' a ' + mlb(rm[rm.length - 1]) : '') + ')' : 'datas escolhidas'} · <b>${D.res.T.n}</b> ${D.res.T.n == 1 ? 'lançamento' : 'lançamentos'} · ${f(D.res.T.s)}</div></div>
+        <div class="flex flex-wrap items-center gap-1.5 self-center"><button type="button" id="fx-lt" aria-pressed="${p.tela}" class="px-2.5 py-1 rounded-md text-xs font-medium border ${p.tela ? 'bg-indigo-600 text-white border-indigo-600' : 'border-indigo-500/30 hover:bg-indigo-500/20'}" title="Volta ao período do cabeçalho (De/Até em meses)" onclick="fluxo.ltela()">Período da tela</button>${rm.map(mb).join('')}</div>${setor}${limpa}</div>
+      <div id="fx-lfi" class="text-xs mt-1.5">${br(p.a)} a ${br(p.b)} · ${p.tela ? 'o período do cabeçalho (' + mlb(rm[0]) + (rm.length > 1 ? ' a ' + mlb(rm[rm.length - 1]) : '') + ')' : 'datas escolhidas'} · <b>${D.res.T.n}</b> ${D.res.T.n == 1 ? 'lançamento' : 'lançamentos'} · ${f(D.res.T.s)}${D.lt ? ' · ' + esc(stRot(D)) : ''}</div></div>
     ${abcBloco(D)}
-    <div class="card"><h2 class="font-semibold mb-2">Saídas por mês${LO == 'T' ? '' : ' <span class="text-xs font-normal text-slate-500">· ' + esc(window.LANC.ORIGEM[LO]) + '</span>'}${D.lk ? ' <span class="text-xs font-normal text-slate-500">· Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')</span>' : ''}</h2><div class="relative h-72"><canvas id="fx-l1"></canvas></div></div>
-    <div class="card"><h2 class="font-semibold mb-2">Lançamentos · ${br(p.a)} a ${br(p.b)}${D.lk ? ' <span class="text-xs font-normal text-slate-500">· Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')</span>' : ''}</h2>${lcBloco(D)}</div>`
+    <div class="card"><h2 class="font-semibold mb-2">Saídas por mês${LO == 'T' ? '' : ' <span class="text-xs font-normal text-slate-500">· ' + esc(window.LANC.ORIGEM[LO]) + '</span>'}${stTag(D)}${D.lk ? ' <span class="text-xs font-normal text-slate-500">· Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')</span>' : ''}</h2><div class="relative h-72"><canvas id="fx-l1"></canvas></div></div>
+    <div class="card"><h2 class="font-semibold mb-2">Lançamentos · ${br(p.a)} a ${br(p.b)}${stTag(D)}${D.lk ? ' <span class="text-xs font-normal text-slate-500">· Classe ' + D.lk + ' (' + ABCT[D.abc.d][1] + ')</span>' : ''}</h2>${lcBloco(D)}</div>`
   }
   function graficosL() {
     Object.values(CH).forEach(c => c.destroy()); CH = {}; const D = LX; if (!D) return; lcAlt(); setTimeout(lcAlt, 0); setTimeout(lcAlt, 250); /* de novo depois que o ordenador de colunas põe os botões ⇅ no cabeçalho (muda a altura dele) */
@@ -623,6 +635,8 @@
     ltela() { if (!B || S.tab != 'l') return; LD = LA = ''; filtra() },
     lo(o) { if (!B || S.tab != 'l') return; LO = o == 'P' || o == 'O' ? o : 'T'; filtra() },
     lb(d) { if (!B || S.tab != 'l') return; LB = d == 'f' ? 'f' : 'c'; filtra() },
+    ls(v) { if (!B || S.tab != 'l') return; v = String(v == null ? '' : v); LT = LX && LX.st.some(o => o.k == v) ? v : ''; keep(filtra) }, /* lista suspensa de Setor: só aceita um setor que existe no período; qualquer outra coisa = todos */
+    lx() { if (!B || S.tab != 'l') return; LD = LA = ''; LO = 'T'; LK = ''; LT = ''; filtra() }, /* “Limpar filtros”: período da tela, todas as origens, todos os setores e todas as classes (o agrupamento da curva ABC não é filtro: fica como está) */
     lk(c) { if (!B || S.tab != 'l') return; c = c == 'A' || c == 'B' || c == 'C' ? c : ''; LK = LK == c ? '' : c; filtra() }, /* cartão da curva ABC: filtra a tabela ABC, a de lançamentos e o gráfico de saídas por mês pela classe; clicar de novo limpa */
     /* filtros por clique (gráficos e tabela) */
     fp(i) { if (!CUR || i == null) return; const c = CUR.cols[i]; if (!c) return; FP = FP == c.a ? null : c.a; filtra() },

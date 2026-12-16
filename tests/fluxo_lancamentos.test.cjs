@@ -230,9 +230,9 @@ test('DD (7) · só leitura: usar a aba (filtros, ordenação, ABC) não grava n
   const src = ler('js/modulos/fluxo_caixa.js'); assert.ok(!/<\/?script|innerHTML\s*=\s*['"`][^'"`]*\$\{x\.f\}/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'nada de HTML cru com o fornecedor');
   assert.ok(!/\.(from|rpc|storage)\(|BASE\.|fetch\(/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'o código novo não fala com o Supabase: sem SQL novo');
 });
-test('DD (7) · versão: index.html marca v93 (a V89 criou a aba; a V90 à V93 só mexeram na curva ABC, na ordem, na largura da tabela e nos cartões) e o cache-bust dos scripts do grupo foi trocado junto', () => {
-  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v93/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261215-dn', 'fluxo_caixa.js com o token novo');
-  assert.ok(!/20261215-dm/.test(h), 'nenhum script do grupo ficou com o token antigo');
+test('DD (7) · versão: index.html marca v94 (a V89 criou a aba; a V90 à V94 só mexeram na curva ABC, na ordem, na largura da tabela, nos cartões e nos filtros) e o cache-bust dos scripts do grupo foi trocado junto', () => {
+  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v94/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261215-do', 'fluxo_caixa.js com o token novo');
+  assert.ok(!/20261215-dn/.test(h), 'nenhum script do grupo ficou com o token antigo');
 });
 test('DD (8) · documentação: README e ALTERACOES_PEDIDO_DD_V89.txt descrevem a aba (15 linhas, período, gráfico vertical, ABC 80/95, só leitura, sem SQL) e o que fica de fora (Excel)', () => {
   const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DD_V89.txt');
@@ -438,4 +438,72 @@ test('DH (8) · documentação: README e ALTERACOES_PEDIDO_DH_V93.txt descrevem 
   const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DH_V93.txt');
   assert.match(rd, /pedido DH · V93/); assert.ok(rd.indexOf('pedido DH · V93') < rd.indexOf('pedido DG · V92'), 'o mais novo primeiro'); assert.match(rd, /A até 80%/); assert.match(rd, /B até 15%/); assert.match(rd, /C até 5%/);
   assert.match(al, /V93/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /Base:/); assert.match(al, /só o valor/); assert.match(al, /ficaram fora/); assert.match(al, /dica/); assert.match(al, /Nenhum SQL novo/);
+});
+
+/* ---------- pedido DI (V94): botão “Limpar filtros” e lista suspensa de Setor na aba Lançamentos ---------- */
+const stSel = h => (h.match(/<select id="fx-lse"[\s\S]*?<\/select>/) || [''])[0];
+const stOpc = h => arr(stSel(h).matchAll(/<option value="([^"]*)"( selected)?>([\s\S]*?)<\/option>/g)).map(m => [m[1], m[3], !!m[2]]);
+const barraL = h => (h.match(/<div id="fx-lf"[\s\S]*?<div id="fx-lfi"[\s\S]*?<\/div><\/div>/) || [''])[0];
+test('DI (1) · lista suspensa “Setor” na barra de filtros: Todos os setores (marcado) + os setores do período em ordem alfabética + “Sem setor” por último', () => {
+  const h = abaPadrao().view.innerHTML, b = barraL(h);
+  assert.match(b, /<label[^>]*>Setor<span[^>]*><select id="fx-lse"[^>]*onchange="fluxo\.ls\(this\.value\)"/); assert.ok(b.indexOf('Período da tela') < b.indexOf('id="fx-lse"'), 'a lista vem depois dos atalhos de período');
+  assert.deepEqual(stOpc(h), [['', 'Todos os setores', true], ['financeiro', 'FINANCEIRO', false], ['obras', 'OBRAS', false], ['ti', 'TI', false], ['@@sem', 'Sem setor', false]]);
+  assert.deepEqual(hd(dados(abaPadrao()).st.map(o => [o.nome, o.n])), [['FINANCEIRO', 1], ['OBRAS', 1], ['TI', 1], ['Sem setor', 6]], 'quantidade de lançamentos de cada opção: os 6 TOTVS ficam em Sem setor');
+  const so = abaPadrao(PROT, []).view.innerHTML; assert.deepEqual(stOpc(so), [['', 'Todos os setores', true], ['@@sem', 'Sem setor', false]], 'só TOTVS: não há setor para escolher'); const sf = abaPadrao([], OUTR).view.innerHTML; assert.deepEqual(stOpc(sf).map(o => o[1]), ['Todos os setores', 'FINANCEIRO', 'OBRAS', 'TI'], 'sem lançamento sem setor, a opção “Sem setor” não aparece');
+  const mx = abaPadrao(PROT, [['A', 'Obras', 'R', '2026-10-01', 1, 'Seguros', 'h'], ['B', 'Ação social', 'R', '2026-10-02', 1, 'Seguros', 'h'], ['C', 'barragem', 'R', '2026-10-03', 1, 'Seguros', 'h'], ['D', 'Zeladoria', 'R', '2026-10-04', 1, 'Seguros', 'h'], ['E', 'Éticas', 'R', '2026-10-05', 1, 'Seguros', 'h']]).view.innerHTML;
+  assert.deepEqual(stOpc(mx).map(o => o[1]).slice(1, -1), ['Ação social', 'barragem', 'Éticas', 'Obras', 'Zeladoria'], 'ordem alfabética do português: sem separar maiúscula de minúscula nem acento');
+});
+test('DI (2) · escolher um setor filtra a curva ABC, o gráfico “Saídas por mês”, a tabela de lançamentos, o rodapé e as quantidades por origem; os títulos dizem o setor', () => {
+  const T = abaPadrao(); T.fx.ls('ti'); let h = T.view.innerHTML; const L = linhas(h);
+  assert.deepEqual(L.map(r => [r[1], r[3], r[4], r[7], r[8]]), [['OF UM', 'TI', 'ANA', '400,00', 'Outras Fontes']], 'só o lançamento do setor TI'); assert.deepEqual(stOpc(h).filter(o => o[2]).map(o => o[0]), ['ti'], 'a opção escolhida fica marcada');
+  assert.deepEqual(arr(gr(T).l1.cfg.data.datasets[0].data), [0, 0, 0, 400], 'gráfico: só o setor TI (dezembro)'); assert.deepEqual(abcLin(h).map(r => r[1]), ['Serviços de Terceiros'], 'ABC só com o que é do setor'); assert.equal(dados(T).abc.tot, 400);
+  assert.match(h, /Exibindo <b>1<\/b> lançamento · Setor TI · soma <b>R\$ 400\.00<\/b>/); assert.match(h, /Curva ABC · categorias <span[^>]*>· Setor TI<\/span>/); assert.match(h, /Saídas por mês <span[^>]*>· Setor TI<\/span>/); assert.match(h, /Lançamentos · 01\/09\/2026 a 31\/12\/2026 <span[^>]*>· Setor TI<\/span>/);
+  assert.match((h.match(/id="fx-lfi"[\s\S]*?<\/div>/) || [''])[0], /<b>1<\/b> lançamento · R\$ 400\.00 · Setor TI/); const r = dados(T).res; assert.deepEqual([r.T.n, r.P.n, r.O.n], [1, 0, 1], 'os botões de origem contam dentro do setor');
+  T.fx.ls(''); h = T.view.innerHTML; assert.equal(linhas(h).length, 9); assert.ok(!/· Setor TI/.test(h), 'voltou a todos'); assert.deepEqual(arr(gr(T).l1.cfg.data.datasets[0].data), [1000, 2250, 5500, 1250]);
+});
+test('DI (3) · “Sem setor” mostra os lançamentos sem setor (todos os TOTVS e os de Outras Fontes sem setor preenchido)', () => {
+  const T = abaPadrao(); T.fx.ls('@@sem'); const h = T.view.innerHTML, L = linhas(h); assert.equal(L.length, 6); assert.ok(L.every(r => r[8] == 'TOTVS')); assert.equal(somaCol(L), 9200); assert.deepEqual(arr(gr(T).l1.cfg.data.datasets[0].data), [1000, 2000, 5500, 700]);
+  assert.match(h, /Exibindo <b>6<\/b> lançamentos · Sem setor · soma <b>R\$ 9200\.00<\/b>/); assert.match(h, /Saídas por mês <span[^>]*>· Sem setor<\/span>/); assert.ok(!/· Setor Sem setor/.test(h), 'o texto é “Sem setor”, não “Setor Sem setor”');
+  const U = abaPadrao(PROT, [['OF SEM', '', 'ANA', '2026-12-02', 90, 'Alimentação', 'x'], ['OF NULO', undefined, 'ANA', '2026-12-03', 10, 'Alimentação', 'x'], ['OF ESP', '   ', 'ANA', '2026-12-04', 5, 'Alimentação', 'x']]); U.fx.ls('@@sem'); assert.equal(linhas(U.view.innerHTML).length, 9, '6 TOTVS + 3 de Outras Fontes com setor em branco');
+});
+test('DI (4) · o mesmo setor escrito de jeitos diferentes (maiúscula, acento, espaços) é uma opção só e filtra todos os lançamentos dele', () => {
+  const T = abaPadrao(PROT, [['A', 'Engenharia', 'R', '2026-10-01', 100, 'Seguros', 'h'], ['B', 'ENGENHARIA', 'R', '2026-10-02', 200, 'Seguros', 'h'], ['C', ' engenharía ', 'R', '2026-10-03', 300, 'Seguros', 'h'], ['D', 'Obras  Civis', 'R', '2026-10-04', 50, 'Seguros', 'h'], ['E', 'obras civis', 'R', '2026-10-05', 60, 'Seguros', 'h']]);
+  const o = stOpc(T.view.innerHTML); assert.equal(o.length, 1 + 2 + 1, 'Todos + Engenharia + Obras Civis + Sem setor'); assert.equal(o.filter(x => /^engenhar/i.test(x[1].trim())).length, 1); T.fx.ls(o[1][0]); assert.equal(linhas(T.view.innerHTML).length, 3); assert.equal(somaCol(linhas(T.view.innerHTML)), 600);
+  T.fx.ls(o[2][0]); assert.equal(linhas(T.view.innerHTML).length, 2); assert.equal(somaCol(linhas(T.view.innerHTML)), 110);
+});
+test('DI (5) · o setor vale junto com a origem, o período e a classe da curva ABC; mensagem de tabela vazia diz o setor', () => {
+  const T = abaPadrao(); T.fx.ls('ti'); T.fx.lo('P'); let h = T.view.innerHTML; assert.equal(linhas(h).length, 0); assert.match(h, /Nenhum lançamento TOTVS do setor TI neste período\./); assert.match(h, /Exibindo <b>0<\/b> lançamentos/); T.fx.lo('O'); assert.equal(linhas(T.view.innerHTML).length, 1); T.fx.lo('T');
+  T.fx.ls('@@sem'); T.fx.lo('O'); assert.match(T.view.innerHTML, /Nenhum lançamento de Outras Fontes sem setor neste período\./); T.fx.lo('T'); T.fx.ls('');
+  T.fx.ls('ti'); T.fx.lk('A'); assert.deepEqual(linhas(T.view.innerHTML).map(r => r[1]), ['OF UM'], 'classe A recalculada sobre o setor'); assert.match(T.view.innerHTML, /Exibindo <b>1<\/b> lançamento · Setor TI · Classe A \(categorias\)/); T.fx.lk('A'); T.fx.ls('');
+  T.fx.ls('obras'); assert.equal(linhas(T.view.innerHTML).length, 1); T.fx.lm('2026-12'); h = T.view.innerHTML; assert.deepEqual(stOpc(h).map(o => o[0]), ['', 'financeiro', 'ti', '@@sem'], 'em dezembro não há OBRAS'); assert.equal(stOpc(h).find(o => o[2])[0], '', 'o setor que não existe mais no período volta para “todos”'); assert.equal(linhas(h).length, 3, 'dezembro inteiro: 700 + 400 + 150');
+});
+test('DI (6) · valor inesperado da lista (setor que não existe, vazio, nulo, fora da aba) nunca deixa a tela vazia: vale “todos”', () => {
+  const T = abaPadrao(); for (const v of ['xyz', '', null, undefined, 'TI', '@@SEM', '<b>']) { T.fx.ls(v); assert.equal(linhas(T.view.innerHTML).length, 9, 'valor ' + String(v)); assert.equal(stOpc(T.view.innerHTML).find(o => o[2])[0], '') }
+  T.fx.t('q'); T.fx.ls('ti'); T.fx.t('l'); assert.equal(linhas(T.view.innerHTML).length, 9, 'fora da aba Lançamentos o setor não é aplicado'); T.fx.ls('ti'); assert.equal(linhas(T.view.innerHTML).length, 1); T.fx.t('q'); T.fx.lx(); T.fx.t('l'); assert.equal(linhas(T.view.innerHTML).length, 1, 'limpar fora da aba também não faz nada');
+});
+test('DI (7) · botão “✕ Limpar filtros”: só aparece quando há algum filtro (mês/datas, origem, setor ou classe) e fica dentro da barra de filtros', () => {
+  const T = abaPadrao(); assert.ok(!/id="fx-lx"/.test(T.view.innerHTML), 'sem filtro, sem botão');
+  const caso = (nome, liga, desliga) => { liga(); const h = T.view.innerHTML; assert.match(barraL(h), /<button type="button" id="fx-lx"[^>]*onclick="fluxo\.lx\(\)">✕ Limpar filtros<\/button>/, nome + ': aparece'); desliga(); assert.ok(!/id="fx-lx"/.test(T.view.innerHTML), nome + ': some quando o filtro é desfeito') };
+  caso('mês', () => T.fx.lm('2026-10'), () => T.fx.ltela()); caso('data inicial', () => T.fx.lper('ld', '2026-10-01'), () => T.fx.ltela()); caso('data final', () => T.fx.lper('la', '2026-11-30'), () => T.fx.ltela());
+  caso('origem', () => T.fx.lo('P'), () => T.fx.lo('T')); caso('setor', () => T.fx.ls('ti'), () => T.fx.ls('')); caso('classe', () => T.fx.lk('A'), () => T.fx.lk('A'));
+  const h = (T.fx.lm('2026-10'), T.view.innerHTML); assert.match((h.match(/id="fx-lx"[^>]*>/) || [''])[0], /title="[^"]*período do cabeçalho[^"]*origens[^"]*setores[^"]*classes/); assert.match(h, /id="fx-lx"[^>]*>✕ Limpar filtros<\/button><\/div>\s*<div id="fx-lfi"/, 'o botão fecha a mesma linha dos filtros (junto da lista de Setor), antes da linha com o resumo do período');
+});
+test('DI (8) · “Limpar filtros” volta ao padrão: período da tela, todas as origens, todos os setores e todas as classes; o agrupamento da curva ABC não é filtro e fica', () => {
+  const T = abaPadrao(); T.fx.lb('f'); T.fx.lm('2026-12'); T.fx.lo('O'); T.fx.ls('ti'); T.fx.lk('A'); let h = T.view.innerHTML; assert.equal(linhas(h).length, 1); assert.match(h, /id="fx-lx"/);
+  T.fx.lx(); h = T.view.innerHTML; assert.ok(!/id="fx-lx"/.test(h), 'o botão some'); assert.equal(linhas(h).length, 9, 'tudo de novo'); assert.match(h, /id="fx-lt" aria-pressed="true"/, 'Período da tela marcado'); assert.match(h, /o período do cabeçalho/); assert.match(h, /id="fx-lo-T"[^>]*aria-pressed="true"/); assert.equal(stOpc(h).find(o => o[2])[0], ''); assert.ok(!/id="fx-lkf"/.test(h), 'sem classe marcada');
+  assert.match(h, /id="fx-lb-f" aria-pressed="true"/, 'continua por fornecedor'); assert.deepEqual(arr(gr(T).l1.cfg.data.datasets[0].data), [1000, 2250, 5500, 1250]); assert.equal(dados(T).abc.tot, 10000);
+  T.fx.lx(); assert.equal(linhas(T.view.innerHTML).length, 9, 'limpar sem filtro não muda nada');
+});
+test('DI (9) · só leitura: setor e limpeza não gravam nada (nem base, nem localStorage); abrir a aba de novo começa em “Todos os setores”', () => {
+  const T = abaPadrao(), antes = T.gravado.length; T.fx.ls('ti'); T.fx.lx(); T.fx.ls('obras'); T.fx.ls('@@sem'); T.fx.lm('2026-12'); T.fx.lx(); assert.ok(!T.gravado.slice(antes).some(g => g[0] == 'BASE.gravar'), 'nenhuma gravação na base'); assert.ok(T.gravado.filter(g => g[0] == 'csd_fluxo_v1').every(g => Object.keys(JSON.parse(g[1])).every(k => ['tab', 'de', 'ate', 'mes', 'pub'].includes(k))), 'setor fora do localStorage'); assert.ok(!T.gravado.some(g => /ti|obras|@@sem/.test(String(g[1] || ''))));
+  assert.equal(stOpc(abaPadrao().view.innerHTML).find(o => o[2])[0], '', 'tela aberta de novo: todos'); const f = ler('js/modulos/fluxo_caixa.js'); assert.ok(!/localStorage\.setItem\([^)]*LT\b/.test(f));
+});
+test('DI (10) · texto de setor vindo da planilha vai escapado (lista, títulos e mensagem de vazio)', () => {
+  const T = abaPadrao(PROT, [['OF X', '<img src=x onerror=alert(1)>', 'R', '2026-10-01', 70, 'Seguros', 'h']]), h0 = T.view.innerHTML; assert.ok(!/<img src=x/.test(h0), 'a lista não solta HTML'); assert.match(stSel(h0), /&lt;img src=x onerror=alert\(1\)&gt;/);
+  const k = stOpc(h0)[1][0].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') /* o navegador devolve o valor já sem os escapes */; T.fx.ls(k); const h = T.view.innerHTML; assert.match(stOpc(h).find(o => o[2])[1], /^&lt;img/, 'a opção escolhida continua marcada'); assert.ok(!/<img src=x/.test(h)); assert.match(h, /· Setor &lt;img/); T.fx.lo('P'); assert.ok(!/<img src=x/.test(T.view.innerHTML)); assert.match(T.view.innerHTML, /do setor &lt;img/);
+});
+test('DI (11) · documentação: README e ALTERACOES_PEDIDO_DI_V94.txt descrevem o botão Limpar filtros e a lista de Setor (e o que ela faz com os TOTVS), sem SQL', () => {
+  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DI_V94.txt');
+  assert.match(rd, /pedido DI · V94/); assert.ok(rd.indexOf('pedido DI · V94') < rd.indexOf('pedido DH · V93'), 'o mais novo primeiro'); assert.match(rd, /Limpar filtros/); assert.match(rd, /lista suspensa de Setor/); assert.match(rd, /Sem setor/);
+  assert.match(al, /V94/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /Limpar filtros/); assert.match(al, /Sem setor/); assert.match(al, /TOTVS/); assert.match(al, /Outras Fontes/); assert.match(al, /agrupamento/); assert.match(al, /Nenhum SQL novo/);
 });
