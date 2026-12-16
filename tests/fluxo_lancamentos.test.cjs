@@ -230,8 +230,8 @@ test('DD (7) · só leitura: usar a aba (filtros, ordenação, ABC) não grava n
   const src = ler('js/modulos/fluxo_caixa.js'); assert.ok(!/<\/?script|innerHTML\s*=\s*['"`][^'"`]*\$\{x\.f\}/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'nada de HTML cru com o fornecedor');
   assert.ok(!/\.(from|rpc|storage)\(|BASE\.|fetch\(/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'o código novo não fala com o Supabase: sem SQL novo');
 });
-test('DD (7) · versão: index.html marca v95 (a V89 criou a aba; a V90 à V94 só mexeram na curva ABC, na ordem, na largura da tabela, nos cartões e nos filtros; a V95 só mexeu no Contas a Receber) e o cache-bust dos scripts do grupo foi trocado junto', () => {
-  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v95/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261216-dp', 'fluxo_caixa.js com o token novo');
+test('DD (7) · versão: index.html marca v96 (a V89 criou a aba; a V90 à V94 só mexeram na curva ABC, na ordem, na largura da tabela, nos cartões e nos filtros; a V95 só mexeu no Contas a Receber; a V96, na aba Valor a transferir do REIDI) e o cache-bust dos scripts do grupo foi trocado junto', () => {
+  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v96/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261216-dp', 'fluxo_caixa.js com o token novo');
   assert.ok(!/20261215-do/.test(h), 'nenhum script do grupo ficou com o token antigo');
 });
 test('DD (8) · documentação: README e ALTERACOES_PEDIDO_DD_V89.txt descrevem a aba (15 linhas, período, gráfico vertical, ABC 80/95, só leitura, sem SQL) e o que fica de fora (Excel)', () => {
