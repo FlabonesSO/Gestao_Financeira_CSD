@@ -25,6 +25,11 @@ const RCB = {
   /* ---------- utilidades (centavos exatos) ---------- */
   c(n) { return Math.round((+n || 0) * 100) },
   r2(c) { return c / 100 },
+  /* TOLERÂNCIA (pedido DJ · V95): recebido a mais OU a menos em até R$ 1,00 (100 centavos, inclusive) do que era a receber conta como RECEBIDO — não sinaliza “a maior” nem deixa saldo “parcial”.
+     Só vale para faturamento acima de R$ 1,00 (num de R$ 0,80 qualquer valor estaria dentro da tolerância; ali só o valor exato quita). Os valores (recebido, a receber) seguem exatos: a tolerância só muda a SITUAÇÃO. */
+  TOL: 100,
+  /* situação a partir do A RECEBER (dev) e do RECEBIDO (rec), em centavos: zero (nada a receber e nada recebido) · aberto (nada recebido) · quitado · maior (passou da tolerância) · parcial (falta mais que a tolerância) */
+  sit(dev, rec) { const ab = dev - rec, tol = dev > this.TOL ? this.TOL : 0; return rec == 0 ? (dev <= 0 ? 'zero' : 'aberto') : Math.abs(ab) <= tol ? 'quitado' : ab < 0 ? 'maior' : 'parcial' },
   msg(e) {
     const m = String((e && (e.message || e.error_description || e.error)) || e || ''), cd = String((e && e.code) || '');
     if (/PGRST202|42883|could not find the function/i.test(m + ' ' + cd)) return 'O Contas a Receber ainda não foi instalado no banco: execute supabase/contas-receber.sql no Supabase.';
@@ -168,14 +173,15 @@ const RCB = {
   },
   /* ---------- a conta: faturado × recebido por Data_Base ----------
      base = 'saldo' (A receber = Valor Líquido da planilha, que o banco entrega em saldo_cliente; o único usado pela tela) | 'total' (A receber = Total Faturado; sem uso na tela)
-     situação: aberto (nada recebido) · parcial · quitado (recebido = a receber, em centavos exatos) · maior (recebido acima do a receber) · zero (nada a receber e nada recebido) */
+     situação (ver sit()): aberto (nada recebido) · parcial · quitado (recebido = a receber, com tolerância de R$ 1,00 a mais ou a menos) · maior (recebido acima do a receber além da tolerância) · zero (nada a receber e nada recebido)
+     tol = true quando está quitado COM diferença (dentro da tolerância): a tela mostra “-” em A RECEBER e guarda o valor real na dica */
   linhas(base) {
     const por = {}; this.R.forEach(r => { (por[r.d] = por[r.d] || []).push(r) });
     return this.F.L.map(f => {
       const rs = (por[f.d] || []).slice().sort((a, b) => a.dr < b.dr ? -1 : a.dr > b.dr ? 1 : a.ce < b.ce ? -1 : a.ce > b.ce ? 1 : 0),
         dev = this.c(base == 'total' ? f.tf : f.sal), rec = rs.reduce((t, r) => t + this.c(r.v), 0), ab = dev - rec,
-        st = rec == 0 ? (dev <= 0 ? 'zero' : 'aberto') : ab == 0 ? 'quitado' : ab < 0 ? 'maior' : 'parcial';
-      return { ...f, dev: this.r2(dev), rec: this.r2(rec), ab: this.r2(ab), pct: dev > 0 ? rec / dev : (rec > 0 ? 1 : 0), st, rs, ult: rs.length ? rs[rs.length - 1].dr : '' }
+        st = this.sit(dev, rec);
+      return { ...f, dev: this.r2(dev), rec: this.r2(rec), ab: this.r2(ab), pct: dev > 0 ? rec / dev : (rec > 0 ? 1 : 0), st, tol: st == 'quitado' && ab != 0, rs, ult: rs.length ? rs[rs.length - 1].dr : '' }
     })
   },
   /* recebimentos que não achamos na base do Fundo de Reserva: nem o DOC FISCAL nem a Data_Base gravados existem mais */

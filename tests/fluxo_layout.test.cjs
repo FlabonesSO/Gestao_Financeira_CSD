@@ -119,9 +119,9 @@ test('DC (5) · o código mudou só de lugar: nenhuma regra de cálculo do fluxo
   const src = ler('js/modulos/fluxo_caixa.js'); assert.ok(/pedido DC \(V88\)/.test(src)); assert.ok(!/A\.push\(\['info', 'Concentração/.test(src), 'o aviso antigo saiu');
   assert.equal((src.match(/function concentr\(R\)/g) || []).length, 1); assert.equal((src.match(/catSai\(R, sel, fc\)/g) || []).length, 2, 'o gráfico e a altura usam a mesma lista');
 });
-test('DC (6) · documentação: README e ALTERACOES_PEDIDO_DC_V88.txt descrevem a mudança (legenda e gráfico abaixo da tabela, só lugar, sem SQL) e o que NÃO foi aplicado do template; index em v94 (a V88 deu o layout; da V89 à V94 só mexeram na aba Lançamentos)', () => {
+test('DC (6) · documentação: README e ALTERACOES_PEDIDO_DC_V88.txt descrevem a mudança (legenda e gráfico abaixo da tabela, só lugar, sem SQL) e o que NÃO foi aplicado do template; index em v95 (a V88 deu o layout; da V89 à V94 só mexeram na aba Lançamentos; a V95 só mexeu no Contas a Receber)', () => {
   const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DC_V88.txt'), idx = ler('index.html');
   assert.match(rd, /pedido DC · V88/); assert.match(rd, /abaixo da tabela/); assert.match(rd, /30%/); assert.match(rd, /não há SQL/);
   assert.match(al, /V88/); assert.match(al, /NÃO apliquei/); assert.match(al, /% das saídas/); assert.match(al, /Nenhum SQL novo/); assert.match(al, /30%/);
-  assert.match(idx, /<meta name="csd-build" content="v94">/); assert.ok(idx.includes('js/modulos/fluxo_caixa.js?v=20261215-do"'));
+  assert.match(idx, /<meta name="csd-build" content="v95">/); assert.ok(idx.includes('js/modulos/fluxo_caixa.js?v=20261216-dp"'));
 });

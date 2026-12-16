@@ -4,7 +4,7 @@
    • Quem tem a permissão "Registrar e editar recebimentos" lança cada pagamento do cliente (data, valor, observação). Vários pagamentos por Data_Base = pagamento parcial.
    • O recebimento é ligado à NF pelo DOC FISCAL (e, sem ele, pela Data_Base): se a DATA EMISSAO NF de uma NF mudar na planilha, os recebimentos dela ACOMPANHAM a NF (ver RCB.vincula em js/core/receber_dados.js).
    • TOTAL FATURADO LÍQUIDO = Valor Líquido da planilha (Valor Bruto − Retenção Contratual − Desconto do Adiantamento − ISS − INSS: o que o cliente de fato paga). O Valor Bruto (Total Faturado) e as retenções aparecem só como informação.
-     A RECEBER = Total Faturado Líquido − Recebido. Situação: Em aberto · Parcial · Recebido · Recebido a maior. (Pedido O: o cartão que se chamava "A Receber" passou a "Total Faturado Líquido" e o que se chamava "Em Aberto" passou a "A Receber"; a tabela, o gráfico, o Excel e a janela de recebimento usam os mesmos nomes.)
+     A RECEBER = Total Faturado Líquido − Recebido. Situação: Em aberto · Parcial · Recebido · Recebido a maior. (Pedido DJ: recebido a mais OU a menos em até R$ 1,00 conta como Recebido — sem sinal de “a maior” — e A RECEBER mostra “-” em vez de R$ 0,00 quando está quitado.) (Pedido O: o cartão que se chamava "A Receber" passou a "Total Faturado Líquido" e o que se chamava "Em Aberto" passou a "A Receber"; a tabela, o gráfico, o Excel e a janela de recebimento usam os mesmos nomes.)
    • Mostra a NF da competência (Faturas Emitidas) com 👁 Visualizar / ⬇ Baixar para quem tem a permissão de ver NF, e avisa quando o Valor Bruto das NFs não bate com o Total Faturado.
    • Pedido AE: o gráfico "Recebido × a receber por data prevista de recebimento" saiu da tela (e, com ele, o filtro por clique na coluna); os cartões e a tabela "Resumo Contas a Receber" continuam iguais.
    • UMA TABELA SÓ, "Resumo Contas a Receber" (pedido O: não há mais as abas "Por faturamento" e "Recebimentos lançados"; pedido P: novo nome e deixou de mostrar só os 3 próximos títulos): lista TODOS os faturamentos que passam nos filtros,
@@ -93,6 +93,9 @@
     return L.slice().sort((a, b) => { const x = prev(a).d, y = prev(b).d; return x < y ? -1 : x > y ? 1 : a.d < b.d ? -1 : a.d > b.d ? 1 : 0 })
   }
   const soma = (L, k) => L.reduce((t, r) => t + Math.round(r[k] * 100), 0) / 100;
+  /* A RECEBER na tela (pedido DJ · V95): quitado (ou zerado) aparece como “-” e não como R$ 0,00; a diferença de até R$ 1,00 aceita na tolerância também some da vista (o valor real fica na dica da célula). O total (rodapé e cartão) é “-” quando todas as linhas mostradas são “-”. */
+  const abTxt = r => r.st == 'quitado' || !r.ab ? '-' : brl(r.ab), abTodos = L => L.every(r => r.st == 'quitado' || !r.ab), abTot = (L, v) => !v || abTodos(L) ? '-' : brl(v),
+    abDica = r => r.tol ? ` title="${r.ab < 0 ? 'Recebido ' + brl(-r.ab) + ' a maior' : 'Faltam ' + brl(r.ab)}, dentro da tolerância de R$ 1,00: a Data_Base é considerada Recebida"` : '';
 
   /* ---------- tela ---------- */
   function head() {
@@ -132,7 +135,7 @@
       + kp('rc', 'Retenção Contratual', RCB.F.novo ? brl(soma(L, 'rc')) : '—', 'cadeado', 'cinza', RCB.F.novo ? 'retida nas NFs · já descontada do Total Faturado Líquido' : 'execute o SQL contas-receber-medicao.sql', 'Soma da Retenção Contratual (coluna I da planilha) das Data_Base mostradas. O Valor Líquido (Total Faturado Líquido) já vem com ela descontada.')
       + kp('dev', 'Total Faturado Líquido', brl(dev), 'relogio', 'azul', 'Valor Líquido da planilha', 'Valor Bruto − Retenção Contratual − Desconto do Adiantamento − ISS − INSS')
       + kp('rec', 'Recebido', brl(rec), 'ok', 'ind', dev > 0 || rec > 0 ? pc(p) + ' do Total Faturado Líquido' : 'nada a receber no filtro', 'Soma dos recebimentos lançados nas Data_Base mostradas')
-      + kp('ab', 'A Receber', brl(ab), 'nota', 'amb', ab < 0 ? '<span class="text-amber-600 dark:text-amber-400">recebido a maior</span>' : L.filter(r => r.st == 'aberto' || r.st == 'parcial').length + ' Data_Base com saldo', 'Total Faturado Líquido − Recebido');
+      + kp('ab', 'A Receber', abTot(L, ab), 'nota', 'amb', ab < 0 && !abTodos(L) ? '<span class="text-amber-600 dark:text-amber-400">recebido a maior</span>' : L.filter(r => r.st == 'aberto' || r.st == 'parcial').length + ' Data_Base com saldo', 'Total Faturado Líquido − Recebido');
     tabela(L, orfaos())
   }
   /* ---------- tabelas ---------- */
@@ -202,10 +205,10 @@
         <td class="${P} text-right whitespace-nowrap tabular-nums font-semibold" data-c="dev">${brl(r.dev)}</td>
         <td class="${P} text-right whitespace-nowrap tabular-nums" data-prev="${esc(x.d)}" data-est="${x.est ? 1 : 0}" title="${x.est ? 'Estimada: a planilha não trouxe a data prevista; Data_Base + 30 dias' : 'DATA PREVISTA DE PAGAMENTO da planilha'}">${pv(r)}</td>
         <td class="${P} text-right whitespace-nowrap tabular-nums" data-c="rec">${brl(r.rec)}</td>
-        <td class="${P} text-right whitespace-nowrap tabular-nums font-semibold ${r.ab < 0 ? 'text-amber-600 dark:text-amber-400' : ''}" data-c="ab">${brl(r.ab)}</td>
+        <td class="${P} text-right whitespace-nowrap tabular-nums font-semibold ${r.st == 'maior' ? 'text-amber-600 dark:text-amber-400' : ''}" data-c="ab"${abDica(r)}>${abTxt(r)}</td>
         <td class="${P}">${meter(r)}</td>
         <td class="${P} text-right"><div class="flex flex-col items-end gap-1 ml-auto">${lanca() && (r.st == 'aberto' || r.st == 'parcial') ? `<button class="btn !py-1 !px-1.5 !text-xs" title="Registrar um recebimento desta Data_Base" onclick="receber.f(null,'${esc(r.d)}')">＋ Receber</button>` : ''}<button class="btn2 !py-1 !px-1.5 !text-xs" onclick="receber.ab('${esc(r.d)}')">${ABRE[r.d] ? '▾' : '▸'} Recebimentos (${r.rs.length})</button></div></td></tr>${ABRE[r.d] ? recLinhas(r) : ''}` }).join('') || `<tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">Nenhum faturamento encontrado com esse filtro.</td></tr>`}${orfLinhas(O)}</tbody>
-      ${D.length > 1 ? `<tfoot><tr class="border-t-2 border-slate-300 dark:border-slate-700 font-semibold align-top"><td class="${P}">Total (${D.length})</td><td class="${P} text-right"><div class="tabular-nums" data-t="tf">${brl(tot.tf)}</div>${seta('tot')}${ded(tot, 't', 'tot')}</td><td class="${P} text-right tabular-nums" data-t="dev">${brl(tot.dev)}</td><td class="${P}"></td><td class="${P} text-right tabular-nums" data-t="rec">${brl(tot.rec)}</td><td class="${P} text-right tabular-nums" data-t="ab">${brl(Math.round((tot.dev - tot.rec) * 100) / 100)}</td><td colspan="2"></td></tr></tfoot>` : ''}</table>`
+      ${D.length > 1 ? `<tfoot><tr class="border-t-2 border-slate-300 dark:border-slate-700 font-semibold align-top"><td class="${P}">Total (${D.length})</td><td class="${P} text-right"><div class="tabular-nums" data-t="tf">${brl(tot.tf)}</div>${seta('tot')}${ded(tot, 't', 'tot')}</td><td class="${P} text-right tabular-nums" data-t="dev">${brl(tot.dev)}</td><td class="${P}"></td><td class="${P} text-right tabular-nums" data-t="rec">${brl(tot.rec)}</td><td class="${P} text-right tabular-nums" data-t="ab">${abTot(D, Math.round((tot.dev - tot.rec) * 100) / 100)}</td><td colspan="2"></td></tr></tfoot>` : ''}</table>`
   }
   /* ---------- registrar / editar recebimento ---------- */
   function form(id, d0, foco) {
@@ -253,8 +256,10 @@
     if (troca && !EDIT) { const vi = document.getElementById('rr-v'); if (vi && (!vi.value || vi.value == AUTO)) { AUTO = aberto > 0 ? fnum(aberto / 100) : ''; vi.value = AUTO } }
     let t = `Total Faturado Líquido ${brl(dev / 100)} · já recebido ${brl(jaRec / 100)} · a receber ${brl(aberto / 100)}`, c = 'text-xs mb-3 text-slate-500';
     if (isFinite(v) && v > 0) {
-      const apos = aberto - RCB.c(v);
-      if (apos < 0) { t += ` — ⚠ com este valor o recebido passa do Total Faturado Líquido em ${brl(-apos / 100)} (fica “recebido a maior”).`; c = 'text-xs mb-3 text-amber-600 dark:text-amber-400' } else t += ` — depois deste recebimento: ${brl(apos / 100)} a receber.`;
+      const apos = aberto - RCB.c(v), sit = RCB.sit(dev, jaRec + RCB.c(v));
+      if (sit == 'maior') { t += ` — ⚠ com este valor o recebido passa do Total Faturado Líquido em ${brl(-apos / 100)} (fica “recebido a maior”).`; c = 'text-xs mb-3 text-amber-600 dark:text-amber-400' }
+      else if (sit == 'quitado' && apos != 0) t += ` — a diferença de ${brl(Math.abs(apos) / 100)} ${apos < 0 ? 'a maior' : 'a menos'} está dentro da tolerância de R$ 1,00: a Data_Base fica Recebida.`;
+      else t += ` — depois deste recebimento: ${brl(apos / 100)} a receber.`;
       if (RCB.R.some(r => r.d == d && r.id != EDIT && r.dr == g('rr-dr') && RCB.c(r.v) == RCB.c(v))) { t += ' ⚠ Já existe um recebimento igual (mesma data e valor) nesta Data_Base: confira para não lançar em duplicidade.'; c = 'text-xs mb-3 text-amber-600 dark:text-amber-400' }
     }
     el.className = c; el.textContent = t

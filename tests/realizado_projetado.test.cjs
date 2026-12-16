@@ -44,7 +44,7 @@ test('CN · index.html: <main data-view="rxp"> logo depois do dash; script depoi
   assert.ok(pos('modulos/fluxo_caixa.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/dashboard.js') < pos('modulos/realizado_projetado.js')); assert.ok(pos('modulos/realizado_projetado.js') < pos('core/main.js'));
   const v = n => new RegExp('js/' + n.replace(/\./g, '\\.') + '\\?v=([\\w-]+)"').exec(h)[1];
   assert.equal(v('modulos/realizado_projetado.js'), v('core/main.js')); assert.equal(v('modulos/dashboard.js'), v('core/main.js')); assert.equal(v('modulos/fluxo_caixa.js'), v('core/main.js')); assert.equal(v('core/permissoes.js'), v('core/main.js'));
-  assert.match(h, /<meta name="csd-build" content="v94">/);
+  assert.match(h, /<meta name="csd-build" content="v95">/);
   for (const s of ['periodo.js', 'xlsx_pro.js', 'xlsx_rel.js']) assert.ok(h.includes('js/core/' + s), s + ' carregado');
 });
 test('CN · SQL: rxp.ver está nos 7 scripts com o MESMO catálogo do site; perfil Visualização continua igual; nada é criado (sem tabela, sem regra de leitura nova)', () => {
@@ -744,7 +744,7 @@ test('CU · V80 · Excel: os dois gráficos nativos levam o valor sobre as colun
   assert.match(cod, /const LSX = 1000;/); assert.match(cod, /sr\('Realizado', 3, c\.blue\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Projetado', 4, '7B8794'\), \{ labels: true, lsz: LSX \}\)/, 'saldo: valor nas duas séries');
   assert.match(cod, /sr\('Saídas · Projetado', 5, 'EBA7A7'\), \{ labels: true, lsz: LSX \}\), Object\.assign\(sr\('Saídas · Realizado', 6, c\.red\), \{ labels: true, lsz: LSX \}\)/); assert.equal((cod.match(/lsz: LSX/g) || []).length, 4);
   assert.match(cod, /LSZ = 13;/); assert.ok(!/size: 10, weight/.test(cod), 'sem a fonte antiga de 10 px nos rótulos');
-  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=2026121[25]-d[a-z]"/);
+  const idx = ler('index.html'); assert.match(idx, /js\/modulos\/realizado_projetado\.js\?v=2026121[256]-d[a-z]"/);
 });
 
 /* ---------- 11) pedido CV · V81: período PRÓPRIO do relatório (padrão a partir de out) e botão do administrador para defini-lo para todos ---------- */
@@ -835,7 +835,7 @@ test('CV · V81 · código: o relatório não segue mais o período da Programa�
   const cod = ler('js/modulos/realizado_projetado.js').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(ler('js/modulos/realizado_projetado.js'), /const PADRAO_INI = '2026-10', PADRAO_N = 4;/); assert.ok(!/\bp\.pub\b|\bP\.padrao\b|\bp\.padrao\b/.test(cod), 'sem o período publicado nem o padrão da Programação');
   assert.match(cod, /const LS = 'csd_rxp_v1', LSV = 2;/); assert.match(cod, /rxp_saldos\.per|\bper: nova\b/); assert.ok(/PERM\.admin \|\| SALVANDO/.test(cod), 'gravaPer confere o administrador');
-  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('js/' + (f == 'permissoes' || f == 'main' ? 'core/' : 'modulos/') + f + '.js?v=20261215-do"'), f); assert.equal((idx.match(/\?v=20261215-do"/g) || []).length, 9, 'V89 (mesmo grupo da V87, sufixo novo): os 7 de sempre (5 de sempre + fluxo_modelo.js + lancamentos_origem.js; o teste da V82 exige o mesmo sufixo nos 3 da Programação) + os 2 scripts novos da Prestação de Contas'); assert.ok(!/\?v=20261212-d[ef]"/.test(idx), 'nenhum sufixo da V84/V85 sobrou');
+  const idx = ler('index.html'); for (const f of ['permissoes', 'fluxo_caixa', 'dashboard', 'realizado_projetado', 'main']) assert.ok(idx.includes('js/' + (f == 'permissoes' || f == 'main' ? 'core/' : 'modulos/') + f + '.js?v=20261216-dp"'), f); assert.equal((idx.match(/\?v=20261216-dp"/g) || []).length, 11, 'V95 (mesmo grupo da V87, sufixo novo; mais os 2 scripts do Contas a Receber, receber_dados.js e contas_receber.js, que entraram no grupo na V95): os 7 de sempre (5 de sempre + fluxo_modelo.js + lancamentos_origem.js; o teste da V82 exige o mesmo sufixo nos 3 da Programação) + os 2 scripts novos da Prestação de Contas (são 9 do grupo + os 2 do Contas a Receber = 11)'); assert.ok(!/\?v=20261212-d[ef]"/.test(idx), 'nenhum sufixo da V84/V85 sobrou');
   assert.match(ler('supabase/rxp-saldos.sql'), /per: \{ de, ate, em \}|rxp_saldos/);
 });
 

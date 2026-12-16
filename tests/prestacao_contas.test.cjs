@@ -1,5 +1,5 @@
 /* Pedido DB (V87) · módulo "Prestação de Contas" (js/modulos/prestacao.js · js/core/prestacao_dados.js · supabase/prestacao-contas.sql · window.dash.pa()).
-   Confere: registro (menu, rota, permissões prest.ver/prest.lancar/prest.excluir no site e nos 8 SQL, <main> e <script> no index, versão: v87 na entrega; v94 desde o pedido DI), o leitor só-leitura dos PA do Dashboard (dash.pa(): só origem Pagar + tipo PA,
+   Confere: registro (menu, rota, permissões prest.ver/prest.lancar/prest.excluir no site e nos 8 SQL, <main> e <script> no index, versão: v87 na entrega; v95 desde o pedido DJ), o leitor só-leitura dos PA do Dashboard (dash.pa(): só origem Pagar + tipo PA,
    junta título|parcela|conta, ignora estorno/NF), a camada de dados (chave igual à do banco, cálculo em centavos, saldo/“a reembolsar”, vincular sem duplicar, anexo no bucket com limpeza se a gravação falha, histórico de anexos,
    mensagens em português), a tela (permissões por botão, resumo e cartão “A reembolsar”, filtros, detalhe, divergência com o Dashboard, aviso de PA novo, janela de vincular, lançar comprovante/devolução SEM barrar gasto acima do
    adiantado, visualizar anexo, Excel e PDF) e o SQL (catálogo idêntico, uma regra por permissão, bucket privado, sem UPDATE no armazenamento, auditoria).
@@ -42,13 +42,13 @@ test('DB · permissoes.sql reaplica as regras da Prestação de Contas e confere
   for (const p of ['prest_pa_select', 'prest_pa_insert', 'prest_pa_update', 'prest_pa_delete', 'prest_lanc_select', 'prest_lanc_insert', 'prest_lanc_update', 'prest_lanc_delete', 'prest_arq_select', 'prest_arq_insert', 'prest_arq_delete']) assert.ok(s.includes("'" + p + "'"), p + ' na conferência');
   assert.match(s, /t\.pol not like 'prest\\_%' or to_regprocedure\('public\.prestacao_politicas\(\)'\) is not null/);
 });
-test('DB · menu, rota e index.html: módulo novo com permissão própria, view protegida, scripts depois do Seguros, versão (v94 desde o pedido DI)', () => {
+test('DB · menu, rota e index.html: módulo novo com permissão própria, view protegida, scripts depois do Seguros, versão (v95 desde o pedido DJ)', () => {
   const main = ler('js/core/main.js'), idx = ler('index.html');
   assert.match(main, /\{id:'prest',nome:'Prestação de Contas',ic:'🧮',perm:'prest\.ver'\}/); assert.match(main, /'seguros','prest','nd'/); assert.match(main, /if\(id=='prest'&&window\.prest\)prest\.show\(\)/);
   assert.ok(/<main data-view="prest" class="hidden /.test(idx), 'view escondida até a rota liberar');
   const s = [...idx.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), pos = f => s.findIndex(x => x.startsWith(f));
   assert.ok(pos('js/core/prestacao_dados.js') > pos('js/core/seguros_dados.js') && pos('js/modulos/prestacao.js') > pos('js/modulos/seguros.js') && pos('js/modulos/prestacao.js') > pos('js/core/prestacao_dados.js') && pos('js/modulos/prestacao.js') > pos('js/core/nf_visualizador.js'));
-  assert.match(idx, /prestacao_dados\.js\?v=20261215-do"/); assert.match(idx, /prestacao\.js\?v=20261215-do"/); assert.match(idx, /<meta name="csd-build" content="v94">/);
+  assert.match(idx, /prestacao_dados\.js\?v=20261216-dp"/); assert.match(idx, /prestacao\.js\?v=20261216-dp"/); assert.match(idx, /<meta name="csd-build" content="v95">/);
   assert.ok(idx.indexOf('data-view="prest"') > idx.indexOf('data-view="seguros"'), 'a view fica depois da de Seguros');
 });
 test('DB · segurança: nada de chave secreta, senha ou dado real; o módulo só fala com o banco pela camada PRC e o leitor do Dashboard é só leitura', () => {
