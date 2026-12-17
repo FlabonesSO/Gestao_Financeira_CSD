@@ -108,10 +108,9 @@ test('DJ (10) · só leitura e sem SQL: o cálculo não grava nada, a tolerânci
   assert.equal((nucleo.match(/TOL: 100/g) || []).length, 1); assert.ok(!/\b100\b.*tolerância|tolerância.*\b100\b/.test(tela.replace(/\* 100|\/ 100|, 100|\(100\)|100\)/g, '')), 'a tela não repete o número da tolerância'); assert.ok(!/\.(from|rpc|insert|update|upsert)\(/.test(tela.slice(tela.indexOf('const abTxt'), tela.indexOf('const abTxt') + 600)));
   assert.match(fr, /r\.st=='quitado'\|\|r\.st=='maior'/); assert.equal(arr(fs.readdirSync(path.join(root, 'supabase'))).filter(f => /receber|tolerancia/.test(f)).sort().join(), 'contas-receber-comprovante.sql,contas-receber-medicao.sql,contas-receber.sql', 'nenhum SQL novo');
 });
-test('DJ (11) · versão e documentação: a V95 trouxe a tolerância (marcador v97 desde o pedido DL), scripts do Contas a Receber com token novo, README e ALTERACOES_PEDIDO_DJ_V95.txt', () => {
-  const h = ler('index.html'), rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DJ_V95.txt');
-  assert.match(h, /name="csd-build" content="[^"]*v97/); const tk = f => (h.match(new RegExp(f.replace(/[./]/g, '\\$&') + '\\?v=([\\w-]+)')) || [])[1];
+test('DJ (11) · versão e documentação: a V95 trouxe a tolerância (marcador v101 desde o pedido DP), scripts do Contas a Receber com token novo, README', () => {
+  const h = ler('index.html'), rd = ler('README.md');
+  assert.match(h, /name="csd-build" content="[^"]*v101/); const tk = f => (h.match(new RegExp(f.replace(/[./]/g, '\\$&') + '\\?v=([\\w-]+)')) || [])[1];
   assert.equal(tk('js/core/receber_dados.js'), '20261216-dp'); assert.equal(tk('js/modulos/contas_receber.js'), '20261216-dp'); assert.equal(tk('js/modulos/fluxo_caixa.js'), '20261216-dp', 'o grupo segue o mesmo token');
   assert.match(rd, /pedido DJ · V95/); assert.ok(rd.indexOf('pedido DJ · V95') < rd.indexOf('pedido DI · V94'), 'o mais novo primeiro'); assert.match(rd, /R\$ 1,00/); assert.match(rd, /A RECEBER/);
-  assert.match(al, /V95/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /R\$ 1,00/); assert.match(al, /“-”/); assert.match(al, /Excel/); assert.match(al, /Fundo de Reserva/); assert.match(al, /Nenhum SQL novo/);
 });

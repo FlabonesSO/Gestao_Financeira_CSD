@@ -21,7 +21,10 @@
      o VALOR PAGO, o Nº DA PARCELA e o COMPROVANTE (PDF, PNG, JPG ou WEBP, até 10 MB) com 👁 Visualizar (abre na tela) e ⬇ Baixar. Sem comprovante o pagamento fica "pendente" e pode ser anexado depois.
      Trocar o comprovante não apaga o anterior: ele vai para o histórico (🕘) e continua disponível para visualizar e baixar.
    • Avisa quando o pagamento parece repetido (mesma empresa, tipo, parcela e valor) ou quando a parcela já tem outro pagamento.
-   • Cartões no topo (Empresas · Tipos de seguro · Pagamentos · [Valor dos contratos] · Total pago · [Saldo a pagar] — os dois entre colchetes na aba Empresas, com o valor do contrato no banco) e o Excel
+   • Cartões no topo (pedido DM: saíram os de Empresas, Tipos de seguro e Pagamentos; ficam [Valor dos contratos] · Total pago · [Saldo a pagar] — os dois entre colchetes na aba Empresas, com o valor do contrato no banco)
+     e, embaixo deles, o GRÁFICO DE BARRAS "Avanço de pagamento por categoria de seguro" (pedidos DM, DN, DO e DP): UMA BARRA HORIZONTAL PARA CADA CATEGORIA (tipo de seguro, com o fornecedor entre parênteses) que tem valor de
+     contrato, mostrando quanto do valor total do contrato já foi pago, em % (SEG.avancoLinhas; a mesma conta do "% do contrato já pago" do cartão Saldo a pagar: pagamento a maior não passa de 100%; a barra de 100% fica verde).
+     Sem legenda nem avisos de texto (pedido DP). O gráfico só existe na aba Empresas e segue os filtros da tela (empresa, tipo, situação e busca); a aba Pagamentos realizados não tem gráfico. E o Excel
      (HISTORICO_PAGAMENTOS_CSD_SEGUROS.xlsx: abas Empresas — uma linha por tipo, com contrato, total pago e saldo — e Pagamentos; sem as colunas de observação, comprovante e registro) seguem os filtros da aba aberta.
    Dados em js/core/seguros_dados.js (SEG → public.seguros_empresas, public.seguros_pagamentos e o bucket privado seguros-comprovantes). Regras reais no banco (RLS, supabase/seguros.sql):
    seg.ver vê/visualiza/baixa/exporta · seg.lancar cadastra e edita empresas e registra/edita pagamentos e comprovantes · seg.excluir exclui. A Auditoria é gravada pelo próprio banco.
@@ -43,9 +46,6 @@
   /* ---------- cartões de indicador (mesmo padrão visual de Contas a Receber e do Dashboard) ---------- */
   const SV = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`,
     IP = {
-      emp: '<path d="M3 21h18"/><path d="M5 21V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v16"/><path d="M14 9h4a1 1 0 0 1 1 1v11"/><path d="M8.5 8h.01M8.5 12h.01M8.5 16h.01M10.5 8h.01M10.5 12h.01M10.5 16h.01"/>',
-      escudo: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
-      cartao: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
       recibo: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
       contrato: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
       saldo: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>'
@@ -137,7 +137,8 @@
       <button class="btn2" data-act="limpar" onclick="seguros.lm()">Limpar</button></div></div>`
   }
   function render() {
-    VIEW.innerHTML = head() + filtros() + `<div id="sg-k" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div><div class="card"><div id="sg-t" class="overflow-x-auto"></div></div>`;
+    VIEW.innerHTML = head() + filtros() + `<div id="sg-k" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div><div id="sg-g"></div><div class="card"><div id="sg-t" class="overflow-x-auto"></div></div>`;
+    zeraGrafico();   /* o HTML foi refeito: o gráfico antigo ficou sem a tela dele */
     atualiza()
   }
   /* repinta abas, cartões e tabela com os filtros atuais (não recria os campos de filtro: não perde o foco de quem está digitando) */
@@ -146,28 +147,59 @@
     const tb = el('sg-tabs'), msg = el('sg-msg'); if (tb) tb.innerHTML = tabsHtml();
     if (msg) msg.innerHTML = MSG ? `<div class="text-sm rounded-lg px-3 py-2 mt-2 ${ERR ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}" data-msg>${esc(MSG)}</div>` : '';
     if (!SEG.ok) {
-      k.innerHTML = ['Empresas', 'Tipos de seguro', 'Pagamentos', 'Total pago'].map((t, i) => kp('k' + i, t, '…', ['emp', 'escudo', 'cartao', 'recibo'][i], ['ind', 'azul', 'amb', 'ver'][i], SEG.erro ? 'indisponível' : 'carregando…')).join('');
+      k.innerHTML = kp('total', 'Total pago', '…', 'recibo', 'ver', SEG.erro ? 'indisponível' : 'carregando…'); const g0 = el('sg-g'); if (g0) { g0.innerHTML = ''; zeraGrafico() }
       const box = el('sg-t'); if (box) box.innerHTML = SEG.erro ? `<div class="py-10 text-center text-slate-500" data-erro><div class="text-4xl mb-2">⚠️</div><p class="font-semibold">Não consegui carregar os Seguros</p><p class="text-sm mt-1 max-w-xl mx-auto">${esc(SEG.erro)}</p></div>` : '<div class="py-10 text-center text-slate-500">Carregando…</div>';
       return
     }
-    cards(k); const box = el('sg-t'); if (box) { if (TAB == 'emp') tabEmp(box); else tabPag(box) }
+    cards(k); avanco(); const box = el('sg-t'); if (box) { if (TAB == 'emp') tabEmp(box); else tabPag(box) }
   }
   function cards(k) {
-    const e = TAB == 'emp'; let E, P, tipos, LS = [];
+    const e = TAB == 'emp'; let P, LS = [];
     /* Empresas: os números seguem as LINHAS mostradas (com o filtro de tipo, só os pagamentos desse tipo) · Pagamentos: seguem os pagamentos filtrados */
-    if (e) { LS = linhasVis(); E = empresasDe(LS); P = [].concat(...LS.map(l => l.pags)); tipos = SEG.tiposNorm(LS.map(l => l.tipo).filter(Boolean)) }
-    else { P = pagVis(); const ids = new Set(P.map(p => p.emp)); E = SEG.E.filter(x => ids.has(x.id)); tipos = SEG.tiposNorm(P.map(p => p.tipo).filter(Boolean)) }
-    const sem = P.filter(p => !p.path).length, tot = somaC(P), ult = ultimo(P), vc = e && SEG.vcOk, R = vc ? SEG.resumo(LS) : null;
-    k.className = 'grid grid-cols-2 gap-3 ' + (vc ? 'lg:grid-cols-3' : 'lg:grid-cols-4');   /* aba Empresas com o valor do contrato no banco: 6 cartões (3 × 2) */
-    const sEmp = e ? (() => { const ina = E.filter(x => !x.ativo).length; return pl(E.length - ina, 'ativa', 'ativas') + (ina ? ' · ' + pl(ina, 'inativa', 'inativas') : '') + (E.length != SEG.E.length ? ' · de ' + SEG.E.length : '') })() : (E.length != SEG.E.length || P.length != SEG.P.length ? 'de ' + pl(SEG.E.length, 'cadastrada', 'cadastradas') : 'com pagamento registrado'),
-      semTipo = e ? LS.filter(l => l.kind == 'vazio').length : P.filter(p => !p.tipo).length,
-      sTipos = semTipo ? `<span class="${AMB}">${e ? pl(semTipo, 'empresa sem tipo cadastrado', 'empresas sem tipo cadastrado') : pl(semTipo, 'pagamento sem tipo informado', 'pagamentos sem tipo informado')}</span>` : (e ? 'nas empresas mostradas' : 'nos pagamentos mostrados');
-    k.innerHTML = kp('emp', 'Empresas', E.length, 'emp', 'ind', sEmp, e ? 'Empresas cadastradas que atendem aos filtros' : 'Empresas com pagamento nos filtros atuais')
-      + kp('tipos', 'Tipos de seguro', tipos.length, 'escudo', 'azul', sTipos, 'Tipos de seguro diferentes ' + (e ? 'nas empresas mostradas' : 'nos pagamentos mostrados'))
-      + kp('pag', 'Pagamentos', P.length, 'cartao', 'amb', P.length ? (sem ? `<span class="${AMB}">${sem} sem comprovante</span>` : 'todos com comprovante') : 'nenhum pagamento', e ? 'Pagamentos das empresas mostradas' : 'Pagamentos que atendem aos filtros')
+    if (e) { LS = linhasVis(); P = [].concat(...LS.map(l => l.pags)) } else P = pagVis();
+    const tot = somaC(P), ult = ultimo(P), vc = e && SEG.vcOk, R = vc ? SEG.resumo(LS) : null;
+    k.className = 'grid grid-cols-2 gap-3 ' + (vc ? 'lg:grid-cols-3' : 'lg:grid-cols-4');   /* aba Empresas com o valor do contrato no banco: 3 cartões (Valor dos contratos, Total pago, Saldo a pagar) */
+    k.innerHTML = ''
       + (vc ? kp('contrato', 'Valor dos contratos', R.nCtr ? brl(R.ctrC / 100) : '—', 'contrato', 'ind', R.nCtr ? pl(R.nCtr, 'tipo com contrato', 'tipos com contrato') + (R.nSem ? ` · <span class="${AMB}">${R.nSem} sem valor</span>` : '') : (R.nSem ? `<span class="${AMB}">nenhum valor informado</span>` : 'nenhum tipo mostrado'), 'Soma do valor total do contrato dos tipos mostrados (só os que têm valor informado)') : '')
       + kp('total', 'Total pago', brl(tot), 'recibo', 'ver', ult ? 'último pagamento em ' + dmy(ult) : 'nenhum pagamento', 'Soma dos valores pagos' + (e ? ' pelas empresas mostradas' : ' nos filtros atuais'))
       + (vc ? kp('saldo', 'Saldo a pagar', R.nCtr ? brl(R.saldoC / 100) : '—', 'saldo', 'amb', saldoSub(R), 'Valor total dos contratos − total pago, só dos tipos que têm valor de contrato informado') : '')
+  }
+  /* ---------- gráfico de BARRAS: AVANÇO DE PAGAMENTO POR CATEGORIA DE SEGURO (pedidos DM, DN, DO e DP) ----------
+     Uma barra horizontal para cada CATEGORIA de seguro (empresa × tipo, com o fornecedor entre parênteses) que tem valor de contrato: quanto do valor total do contrato já foi pago, em % (SEG.avancoLinhas; a mesma regra do
+     cartão Saldo a pagar: pagamento a maior não passa de 100%). A barra que chegou a 100% fica verde, com ✔. As categorias SEM valor de contrato não aparecem (não dá para medir o avanço); o gráfico não leva legenda nem avisos de texto (pedido DP).
+     Em cima do gráfico, o % do total geral (a soma dos contratos): o mesmo do cartão Saldo a pagar. Só existe na aba Empresas e segue todos os filtros da tela; na aba "Pagamentos realizados" não há gráfico. */
+  let CHT = null;
+  const zeraGrafico = () => { if (CHT) { try { CHT.destroy() } catch (e) { } CHT = null } },
+    pcf = v => (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '%',
+    pc2 = v => (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
+    corte = (t, n) => { t = String(t); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t },
+    /* nome curto do fornecedor para o rótulo: a razão social até a primeira palavra genérica (Seguros, S.A., Ltda…): "Zurich Minas Brasil Seguros S.A." → "Zurich Minas Brasil" · o nome completo fica no balão */
+    GEN = new Set(['SEGUROS', 'SEGURO', 'SEGURADORA', 'SEGURADORAS', 'COMPANHIA', 'CIA', 'CIA.', 'S.A.', 'S.A', 'S/A', 'SA', 'LTDA', 'LTDA.', 'EIRELI', 'ME', 'EPP', 'CORRETORA', 'CORRETORES', 'RESSEGURADORA', 'RESSEGUROS']),
+    curto = r => { const o = []; for (const w of String(r || '').trim().split(/\s+/).filter(Boolean)) { if (o.length && GEN.has(w.toUpperCase().replace(/,$/, ''))) break; o.push(w.replace(/,$/, '')) } return o.join(' ') || String(r || '') },
+    rotulo = b => corte(b.tipo, 38) + ' (' + corte(curto(b.e.razao), 24) + ')';
+  function avanco() {
+    const box = el('sg-g'); if (!box) return; const animar = !CHT; zeraGrafico();
+    if (TAB != 'emp') { box.innerHTML = ''; return }   /* aba Pagamentos realizados: sem gráfico */
+    const cab = (x, t) => `<div class="card" data-avanco="${x}"><div class="flex flex-wrap items-start gap-x-4 gap-y-1"><div class="mr-auto min-w-0"><h2 class="font-semibold">Avanço de pagamento por categoria de seguro</h2></div>${t || ''}</div>`;
+    if (!SEG.vcOk) { box.innerHTML = lanca() ? cab('sem-sql') + `<p class="text-sm mt-3 ${AMB}" data-av-aviso>⚠ Para acompanhar o avanço em %, rode o arquivo supabase/seguros-valor-contrato.sql no Supabase (SQL Editor) e informe o valor total do contrato de cada tipo de seguro.</p></div>` : ''; return }
+    const LS = linhasVis(), R = SEG.resumo(LS), A = SEG.avanco(LS), B = SEG.avancoLinhas(LS).barras;
+    if (!R.nCtr) { box.innerHTML = cab('sem-contrato') + `<p class="text-sm mt-3 text-slate-500" data-av-aviso>${lanca() ? 'Informe o valor total do contrato de pelo menos um tipo de seguro (botão “informar” na linha do tipo, ou ao editar a empresa) para acompanhar o avanço dos pagamentos em %.' : 'Nenhum tipo de seguro com valor de contrato informado nos filtros atuais.'}</p></div>`; return }
+    const tudo = !A.pendC, n = B.length,
+      res = `<div class="text-right shrink-0" data-av-res><div class="text-2xl font-extrabold tabular-nums leading-tight ${tudo ? 'text-emerald-600 dark:text-emerald-400' : ''}" data-av-pct>${pcf(A.pct)} pago</div></div>`;
+    box.innerHTML = cab('ok', res) + `<div class="relative mt-3" style="height:${Math.max(220, 40 * n + 90)}px"><canvas id="sg-av" role="img" aria-label="${esc('Gráfico de barras do avanço de pagamento por categoria de seguro: ' + pl(n, 'categoria', 'categorias') + ', ' + pcf(A.pct) + ' do total a pagar já pago')}"></canvas></div></div>`;
+    const cv = el('sg-av'); if (!cv) return;
+    try {
+      const dk = document.documentElement.classList.contains('dark'), tx = dk ? '#cbd5e1' : '#334155', gr = dk ? '#334155' : '#e2e8f0', AZ = dk ? '#3987e5' : '#0F62AC', VD = dk ? '#34d399' : '#059669';
+      CHT = new Chart(cv, { type: 'bar', data: { labels: B.map(rotulo), datasets: [{ label: 'Percentual pago (%)', data: B.map(b => b.pct), backgroundColor: B.map(b => b.quitado ? VD : AZ), barPercentage: 0.8, categoryPercentage: 1 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: animar ? undefined : false, layout: { padding: { right: 84 } },
+          plugins: { legend: { display: false },
+            datalabels: { anchor: 'end', align: 'end', offset: 4, clamp: false, color: tx, font: { size: 12, weight: '700' }, formatter: (v, c) => pc2(v) + (B[c.dataIndex] && B[c.dataIndex].quitado ? ' ✔' : '') },
+            tooltip: { callbacks: {
+              title: it => { const b = it.length ? B[it[0].dataIndex] : null; return b ? [b.tipo, b.e.razao] : '' },
+              label: c => { const b = B[c.dataIndex]; return ['Pago: ' + brl(b.dentroC / 100) + ' de ' + brl(b.vcC / 100) + ' (' + pc2(b.pct) + ')', b.pendC ? 'Falta pagar: ' + brl(b.pendC / 100) : '✔ total do contrato pago'].concat(b.maisC ? ['Pago a maior: ' + brl(b.maisC / 100)] : [], [b.n ? pl(b.n, 'pagamento', 'pagamentos') + ' · último em ' + dmy(b.ult) : 'nenhum pagamento ainda']) } } } },
+          scales: { x: { min: 0, max: 100, title: { display: true, text: 'Percentual pago (%)', color: tx, font: { size: 12 } }, ticks: { stepSize: 10, color: tx, font: { size: 11 } }, grid: { color: gr, borderDash: [4, 4] } },
+            y: { grid: { display: false }, ticks: { color: tx, autoSkip: false, font: { size: 12 } } } } } })
+    } catch (e) { zeraGrafico(); const m = el('sg-g'); if (m) m.insertAdjacentHTML('beforeend', '<p class="text-xs text-slate-500 mt-1">Não consegui desenhar o gráfico agora. Atualize a página (Ctrl+F5).</p>') }
   }
   /* legenda do cartão "Saldo a pagar": quanto do contrato já foi pago e os tipos pagos a maior */
   function saldoSub(R) {

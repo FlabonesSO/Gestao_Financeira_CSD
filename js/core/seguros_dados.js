@@ -250,6 +250,39 @@ const SEG = {
     });
     return r
   },
+  /* AVANÇO DOS PAGAMENTOS (pedido DM): quanto do TOTAL A PAGAR (a soma do valor total dos contratos das linhas dadas) já foi pago, data a data. Só entram as linhas COM valor de contrato, e cada uma conta no máximo
+     até o contrato dela (pagar a maior não passa de 100%): é a mesma conta do "% do contrato já pago" do cartão Saldo a pagar (resumo().dentroC). Pagamento de tipo sem contrato, sem tipo ou de tipo que saiu do
+     cadastro não abate contrato nenhum e fica de fora (fora = { n, c }). Os pagamentos são somados na ordem da data (e, no mesmo dia, na ordem em que foram lançados); um ponto por data de pagamento.
+     Os percentuais são em DÉCIMOS de ponto percentual, em conta inteira de centavos: pct arredonda para BAIXO (99,96% aparece 99,9%: 100% só quando nada falta) e falta arredonda para CIMA (pct + falta = 100).
+     → { ctrC, dentroC, pendC (centavos que ainda faltam), pct, falta, pontos: [{ d (aaaa-mm-dd), n (pagamentos do dia), diaC (pago no dia dentro dos contratos), c (acumulado), pendC, pct, falta }], fora } */
+  avanco(L) {
+    const ev = [], fora = { n: 0, c: 0 }, lin = []; let ctrC = 0, k = 0;
+    (L || []).forEach(l => {
+      if (l.vcC == null) { (l.pags || []).forEach(p => { fora.n++; fora.c += this.c(p.v) }); return }
+      const i = lin.push(l) - 1; ctrC += l.vcC; (l.pags || []).forEach(p => ev.push({ i, d: p.dp || '', ce: p.ce || '', v: this.c(p.v), k: k++ }))
+    });
+    ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.ce < b.ce ? -1 : a.ce > b.ce ? 1 : a.k - b.k);
+    const pc = c => ctrC > 0 ? Math.floor(c * 1000 / ctrC) / 10 : 0, fl = c => ctrC > 0 ? Math.ceil((ctrC - c) * 1000 / ctrC) / 10 : 0, soma = [], pontos = []; let dentro = 0;
+    ev.forEach(x => {
+      const antes = soma[x.i] || 0, depois = antes + x.v, lim = lin[x.i].vcC, g = Math.min(depois, lim) - Math.min(antes, lim); soma[x.i] = depois; dentro += g;
+      let q = pontos[pontos.length - 1]; if (!q || q.d != x.d) pontos.push(q = { d: x.d, n: 0, diaC: 0 });
+      q.n++; q.diaC += g; q.c = dentro; q.pendC = ctrC - dentro; q.pct = pc(dentro); q.falta = fl(dentro)
+    });
+    return { ctrC, dentroC: dentro, pendC: ctrC - dentro, pct: pc(dentro), falta: fl(dentro), pontos, fora }
+  },
+  /* AVANÇO POR CATEGORIA DE SEGURO (pedido DO): uma BARRA para cada categoria = linha 'tipo' (empresa × tipo de seguro) COM valor de contrato, na ordem das linhas dadas, com o quanto já foi pago do valor total daquele
+     contrato. O pago conta só até o contrato (pagar a maior não passa de 100%: o excesso vai em maisC); o % tem 2 casas, em centavos inteiros e arredondado para BAIXO (100,00% só quando nada falta; 1 centavo a menos é
+     99,99%). Os tipos SEM valor de contrato não têm como medir o avanço e não viram barra; as linhas sem tipo ('vazio', 'sem') e de tipo que saiu do cadastro ('velho') não são categoria e ficam de fora.
+     → { barras: [{ tipo, e, vcC, c (pago, todos os pagamentos), dentroC, pendC, maisC, pct, quitado, n, ult }] } */
+  avancoLinhas(L) {
+    const barras = [];
+    (L || []).forEach(l => {
+      if (l.kind != 'tipo' || l.vcC == null) return;
+      const dentroC = Math.min(l.c, l.vcC);
+      barras.push({ tipo: l.tipo, e: l.e, vcC: l.vcC, c: l.c, dentroC, pendC: l.vcC - dentroC, maisC: l.c - dentroC, pct: l.vcC > 0 ? Math.floor(dentroC * 10000 / l.vcC) / 100 : 0, quitado: l.vcC > 0 && l.c >= l.vcC, n: l.n, ult: l.ult })
+    });
+    return { barras }
+  },
   /* ---------- validação (o banco confere de novo: nada aqui é a única barreira) ---------- */
   validaEmpresa(x, id) {
     const cod = String(x.cod || '').trim(), razao = String(x.razao || '').replace(/\s+/g, ' ').trim(), cnpj = this.cnpjNorm(x.cnpj), tipos = this.tiposNorm(x.tipos);

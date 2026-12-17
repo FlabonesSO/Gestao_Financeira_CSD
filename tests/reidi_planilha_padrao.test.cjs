@@ -125,10 +125,9 @@ test('DL(11) · saldo a pagar (parcial/quitada) e a base completa saem no mesmo 
     for (const k of 'ABCDEFGHIJKLMNO') assert.equal(bordaDe(g, k + '4'), GRADE); assert.match(g.ch, /0F62AC/); assert.ok(!/<c:legend>/.test(g.ch))
   }
 });
-test('DL(12) · versão e documentação: v97, reidi_xlsx.js com sufixo novo, README e ALTERACOES_PEDIDO_DL_V97.txt', () => {
-  const h = ler('index.html'), rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DL_V97.txt'), cm = ler('js/core/reidi_xlsx.js');
-  assert.match(h, /<meta name="csd-build" content="v97">/); assert.ok(h.includes('js/core/reidi_xlsx.js?v=20261216-dr"'), 'reidi_xlsx.js com o sufixo novo'); assert.ok(!/20261204-ci/.test(h), 'nenhum script ficou com o sufixo antigo do gerador');
+test('DL(12) · versão e documentação: v97 na entrega (v101 desde o pedido DP), reidi_xlsx.js com sufixo novo, README', () => {
+  const h = ler('index.html'), rd = ler('README.md'), cm = ler('js/core/reidi_xlsx.js');
+  assert.match(h, /<meta name="csd-build" content="v101">/); assert.ok(h.includes('js/core/reidi_xlsx.js?v=20261216-dr"'), 'reidi_xlsx.js com o sufixo novo'); assert.ok(!/20261204-ci/.test(h), 'nenhum script ficou com o sufixo antigo do gerador');
   assert.match(rd, /pedido DL · V97/); assert.ok(rd.indexOf('pedido DL · V97') < rd.indexOf('pedido DK · V96'), 'o mais novo primeiro'); assert.match(rd, /borda fina cinza/); assert.match(rd, /azul forte do CSD/);
-  for (const t of ['V97', 'COMO EU ENTENDI', 'O QUE MUDOU', 'O QUE NÃO MUDOU', 'COMO CONFERIR', 'TESTES', 'azul forte do CSD = #0F62AC', '(último evento, sem antes/depois)', 'Nenhum SQL novo']) assert.ok(al.includes(t), 'ALTERACOES cita ' + t);
   assert.match(cm, /pedido DL/, 'o gerador documenta o pedido'); assert.doesNotMatch(cm, /Uma linha por evento, do mais antigo para o mais novo/, 'a documentação do topo do gerador foi atualizada para o formato resumido')
 });

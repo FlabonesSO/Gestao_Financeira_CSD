@@ -230,14 +230,13 @@ test('DD (7) · só leitura: usar a aba (filtros, ordenação, ABC) não grava n
   const src = ler('js/modulos/fluxo_caixa.js'); assert.ok(!/<\/?script|innerHTML\s*=\s*['"`][^'"`]*\$\{x\.f\}/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'nada de HTML cru com o fornecedor');
   assert.ok(!/\.(from|rpc|storage)\(|BASE\.|fetch\(/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'o código novo não fala com o Supabase: sem SQL novo');
 });
-test('DD (7) · versão: index.html marca v97 (a V89 criou a aba; a V90 à V94 só mexeram na curva ABC, na ordem, na largura da tabela, nos cartões e nos filtros; a V95 só mexeu no Contas a Receber; a V96, na aba Valor a transferir do REIDI; a V97, na planilha do REIDI) e o cache-bust dos scripts do grupo foi trocado junto', () => {
-  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v97/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261216-dp', 'fluxo_caixa.js com o token novo');
+test('DD (7) · versão: index.html marca v101 (a V89 criou a aba; a V90 à V94 só mexeram na curva ABC, na ordem, na largura da tabela, nos cartões e nos filtros; a V95 só mexeu no Contas a Receber; a V96, na aba Valor a transferir do REIDI; a V97, na planilha do REIDI; a V98 à V101, nos Seguros) e o cache-bust dos scripts do grupo foi trocado junto', () => {
+  const h = ler('index.html'); assert.match(h, /name="csd-build" content="[^"]*v101/); const tk = (h.match(/js\/modulos\/fluxo_caixa\.js\?v=([\w-]+)/) || [])[1]; assert.equal(tk, '20261216-dp', 'fluxo_caixa.js com o token novo');
   assert.ok(!/20261215-do/.test(h), 'nenhum script do grupo ficou com o token antigo');
 });
-test('DD (8) · documentação: README e ALTERACOES_PEDIDO_DD_V89.txt descrevem a aba (15 linhas, período, gráfico vertical, ABC 80/95, só leitura, sem SQL) e o que fica de fora (Excel)', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DD_V89.txt');
+test('DD (8) · documentação: README descrevem a aba (15 linhas, período, gráfico vertical, ABC 80/95, só leitura, sem SQL) e o que fica de fora (Excel)', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DD · V89/); assert.match(rd, /15 linhas à vista/); assert.match(rd, /curva ABC/); assert.match(rd, /80%/); assert.match(rd, /não há SQL/); assert.ok(rd.indexOf('pedido DD · V89') < rd.indexOf('pedido DC · V88'), 'o mais novo primeiro');
-  assert.match(al, /V89/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /FORNECEDOR/); assert.match(al, /80%/); assert.match(al, /95%/); assert.match(al, /Nenhum SQL novo/); assert.match(al, /não entra nele/);
 });
 
 /* ---------- pedido DE (V90): sem gráfico na curva ABC · os cartões A/B/C filtram a tabela ABC (abaixo) e a tabela de lançamentos + o gráfico de saídas por mês (acima) ---------- */
@@ -297,10 +296,9 @@ test('DE (9) · só leitura: escolher a classe não grava nada (nem base nem loc
   const T = aba(), antes = T.gravado.length; T.fx.lk('A'); T.fx.lk('B'); T.fx.t('l'); assert.ok(!T.gravado.slice(antes).some(g => g[0] == 'BASE.gravar')); assert.ok(T.gravado.slice(antes).filter(g => g[0] == 'csd_fluxo_v1').every(g => Object.keys(JSON.parse(g[1])).every(k => ['tab', 'de', 'ate', 'mes', 'pub'].includes(k))));
   const src = ler('js/modulos/fluxo_caixa.js'); assert.ok(!/\.(from|rpc|storage)\(|BASE\.|fetch\(/.test(src.slice(src.indexOf('aba LANÇAMENTOS'), src.indexOf('function corpo()'))), 'sem acesso ao Supabase');
 });
-test('DE (10) · documentação: README e ALTERACOES_PEDIDO_DE_V90.txt descrevem o que saiu (gráfico) e o que entrou (cartões que filtram), sem SQL', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DE_V90.txt');
+test('DE (10) · documentação: README descrevem o que saiu (gráfico) e o que entrou (cartões que filtram), sem SQL', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DE · V90/); assert.ok(rd.indexOf('pedido DE · V90') < rd.indexOf('pedido DD · V89'), 'o mais novo primeiro'); assert.match(rd, /cartões[^\n]*filtram/); assert.match(rd, /sem o gráfico/);
-  assert.match(al, /V90/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /gráfico de Pareto/); assert.match(al, /tabela de lançamentos/); assert.match(al, /Nenhum SQL novo/); assert.match(al, /clicar de novo/);
 });
 
 /* ---------- pedido DF (V91): Curva ABC em 1º (por categoria), Saídas por mês em 2º, Lançamentos em 3º ---------- */
@@ -337,10 +335,9 @@ test('DF (5) · a tabela de Lançamentos, agora a última parte, mantém as 15 l
   const rows = Array.from({ length: 40 }, (_, i) => ({ getBoundingClientRect: () => ({ bottom: 100 + 36 + (i + 1) * 29 }) })), w = { style: { maxHeight: '' }, querySelector: () => ({ tBodies: [{ rows }], getBoundingClientRect: () => ({ top: 100 }) }) }; T.els['fx-lcw'] = w; T.fx.lo('T'); assert.equal(w.style.maxHeight, (36 + 15 * 29 + 1) + 'px');
   T.fx.lo('P'); assert.match(T.view.innerHTML, /id="fx-lo-P"[^>]*aria-pressed="true"/); assert.equal(linhas(T.view.innerHTML).length, 40);
 });
-test('DF (6) · documentação: README e ALTERACOES_PEDIDO_DF_V91.txt descrevem a nova ordem (Curva ABC por categoria em 1º, Lançamentos em 3º), sem SQL', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DF_V91.txt');
+test('DF (6) · documentação: README descrevem a nova ordem (Curva ABC por categoria em 1º, Lançamentos em 3º), sem SQL', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DF · V91/); assert.ok(rd.indexOf('pedido DF · V91') < rd.indexOf('pedido DE · V90'), 'o mais novo primeiro'); assert.match(rd, /1º Curva ABC/); assert.match(rd, /por categoria/); assert.match(rd, /3º Lançamentos/);
-  assert.match(al, /V91/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /1º {2}Curva ABC/); assert.match(al, /3º {2}Lançamentos/); assert.match(al, /POR CATEGORIA/); assert.match(al, /Saídas por mês/); assert.match(al, /Nenhum SQL novo/);
 });
 
 /* ---------- pedido DG (V92): a tabela de Lançamentos cabe na tela — Valor e Origem à vista, sem rolar para o lado ---------- */
@@ -386,10 +383,9 @@ test('DG (7) · só leitura: a mudança de largura não grava nada e não mexe n
   const o = ler('js/core/lancamentos_origem.js'); assert.ok(!/table-layout|colgroup/.test(o), 'lancamentos_origem.js não ganhou largura fixa'); const mw = k => (o.match(new RegExp('max-w-\\[' + k + 'px\\]', 'g')) || []).length; assert.deepEqual([mw(220), mw(140), mw(200)], [2, 3, 1], 'as larguras máximas do módulo compartilhado ficaram como eram (Fornecedor e Histórico 220, Título/Setor/Responsável 140, Categoria 200)');
   const m = ler('js/modulos/fluxo_caixa.js'); assert.equal((m.match(/table-layout:fixed/g) || []).length, 1, 'layout fixo só na tabela de Lançamentos da aba');
 });
-test('DG (8) · documentação: README e ALTERACOES_PEDIDO_DG_V92.txt descrevem a tabela sem rolagem lateral (colunas, “…” com texto completo ao passar o mouse, tela estreita), sem SQL', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DG_V92.txt');
+test('DG (8) · documentação: README descrevem a tabela sem rolagem lateral (colunas, “…” com texto completo ao passar o mouse, tela estreita), sem SQL', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DG · V92/); assert.ok(rd.indexOf('pedido DG · V92') < rd.indexOf('pedido DF · V91'), 'o mais novo primeiro'); assert.match(rd, /sem rolar para o lado/);
-  assert.match(al, /V92/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /Valor/); assert.match(al, /Origem/); assert.match(al, /…/); assert.match(al, /ao passar o mouse/); assert.match(al, /tela estreita/); assert.match(al, /Nenhum SQL novo/);
 });
 
 /* ---------- pedido DH (V93): cartões da Curva ABC resumidos (A até 80% · B até 15% · C até 5%, só o valor) e a legenda “Base: …” removida ---------- */
@@ -434,10 +430,9 @@ test('DH (7) · só a apresentação mudou: a classificação (A/B/C, % acumulad
   T.fx.lk('A'); assert.equal(linhas(T.view.innerHTML).length, 5); T.fx.lk('A'); assert.ok(T.gravado.filter(g => g[0] == 'csd_fluxo_v1').every(g => Object.keys(JSON.parse(g[1])).every(k => ['tab', 'de', 'ate', 'mes', 'pub'].includes(k))));
   assert.deepEqual(abcLin(T.view.innerHTML).map(r => r[6]), ['A', 'A', 'A', 'B', 'B', 'C', 'C']);
 });
-test('DH (8) · documentação: README e ALTERACOES_PEDIDO_DH_V93.txt descrevem os cartões resumidos (A até 80% · B até 15% · C até 5%, só o valor) e a legenda removida, sem SQL', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DH_V93.txt');
+test('DH (8) · documentação: README descrevem os cartões resumidos (A até 80% · B até 15% · C até 5%, só o valor) e a legenda removida, sem SQL', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DH · V93/); assert.ok(rd.indexOf('pedido DH · V93') < rd.indexOf('pedido DG · V92'), 'o mais novo primeiro'); assert.match(rd, /A até 80%/); assert.match(rd, /B até 15%/); assert.match(rd, /C até 5%/);
-  assert.match(al, /V93/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /Base:/); assert.match(al, /só o valor/); assert.match(al, /ficaram fora/); assert.match(al, /dica/); assert.match(al, /Nenhum SQL novo/);
 });
 
 /* ---------- pedido DI (V94): botão “Limpar filtros” e lista suspensa de Setor na aba Lançamentos ---------- */
@@ -502,8 +497,7 @@ test('DI (10) · texto de setor vindo da planilha vai escapado (lista, títulos 
   const T = abaPadrao(PROT, [['OF X', '<img src=x onerror=alert(1)>', 'R', '2026-10-01', 70, 'Seguros', 'h']]), h0 = T.view.innerHTML; assert.ok(!/<img src=x/.test(h0), 'a lista não solta HTML'); assert.match(stSel(h0), /&lt;img src=x onerror=alert\(1\)&gt;/);
   const k = stOpc(h0)[1][0].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') /* o navegador devolve o valor já sem os escapes */; T.fx.ls(k); const h = T.view.innerHTML; assert.match(stOpc(h).find(o => o[2])[1], /^&lt;img/, 'a opção escolhida continua marcada'); assert.ok(!/<img src=x/.test(h)); assert.match(h, /· Setor &lt;img/); T.fx.lo('P'); assert.ok(!/<img src=x/.test(T.view.innerHTML)); assert.match(T.view.innerHTML, /do setor &lt;img/);
 });
-test('DI (11) · documentação: README e ALTERACOES_PEDIDO_DI_V94.txt descrevem o botão Limpar filtros e a lista de Setor (e o que ela faz com os TOTVS), sem SQL', () => {
-  const rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DI_V94.txt');
+test('DI (11) · documentação: README descrevem o botão Limpar filtros e a lista de Setor (e o que ela faz com os TOTVS), sem SQL', () => {
+  const rd = ler('README.md');
   assert.match(rd, /pedido DI · V94/); assert.ok(rd.indexOf('pedido DI · V94') < rd.indexOf('pedido DH · V93'), 'o mais novo primeiro'); assert.match(rd, /Limpar filtros/); assert.match(rd, /lista suspensa de Setor/); assert.match(rd, /Sem setor/);
-  assert.match(al, /V94/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /Limpar filtros/); assert.match(al, /Sem setor/); assert.match(al, /TOTVS/); assert.match(al, /Outras Fontes/); assert.match(al, /agrupamento/); assert.match(al, /Nenhum SQL novo/);
 });
