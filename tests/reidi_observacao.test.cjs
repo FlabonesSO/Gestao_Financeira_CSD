@@ -1,5 +1,6 @@
 /* Pedido CB · REIDI › planilha (modelo): coluna OBSERVAÇÃO. RDB.obsTexto(x) monta o texto da célula a partir do histórico que o banco grava (x.hi):
-   "Novo lançamento" · "Alteração de valor" · "Alteração de data" · "Alteração de valor e data", com o dia (de Brasília), quem fez e o antes/depois. Sem dado nenhum, vazio.
+   "Novo lançamento" · "Alteração de valor" · "Alteração de data" · "Alteração de valor e data", com o dia (de Brasília) e quem fez. Sem dado nenhum, vazio.
+   Pedido DL (V97): o texto ficou RESUMIDO, como na planilha-modelo do usuário: uma linha só, com o ÚLTIMO evento e SEM o antes/depois (os testes abaixo seguem esse formato).
    RDB.de(r) leva o historico do banco para x.hi e RDB.expAviso avisa quando a coluna historico não existe no banco. */
 const { test } = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
 const root = path.join(__dirname, '..');
@@ -17,19 +18,28 @@ test('CB · sem histórico a célula fica vazia (compra antiga, sem a coluna, va
 test('CB · novo lançamento: dia, rótulo e quem lançou', () => {
   assert.equal(T([NOVO]), '01/10/2026 · Novo lançamento (Ana Admin)')
 });
-test('CB · alteração de valor (original e/ou negociado): antes e depois com R$ e vírgula', () => {
-  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia Lançadora', tp: 'alt', vn: [100000, 95000.5] }]), '05/11/2026 · Alteração de valor (Lia Lançadora): Valor após negociação de R$ 100.000,00 para R$ 95.000,50');
-  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vo: [1050, 2000], vn: [1000, 1800.01] }]), '05/11/2026 · Alteração de valor (Lia): Valor original de R$ 1.050,00 para R$ 2.000,00; Valor após negociação de R$ 1.000,00 para R$ 1.800,01')
+test('CB · alteração de valor (original e/ou negociado): só o rótulo, sem os valores de antes e depois (resumido, pedido DL)', () => {
+  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia Lançadora', tp: 'alt', vn: [100000, 95000.5] }]), '05/11/2026 · Alteração de valor (Lia Lançadora)');
+  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vo: [1050, 2000], vn: [1000, 1800.01] }]), '05/11/2026 · Alteração de valor (Lia)');
+  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vo: [1050, 2000] }]), '05/11/2026 · Alteração de valor (Lia)', 'só o valor original mudou')
 });
-test('CB · alteração de data: de/para em dd/mm/aaaa', () => {
-  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', dt: ['2026-11-10', '2026-12-02'] }]), '05/11/2026 · Alteração de data (Lia): Data prevista de pagamento de 10/11/2026 para 02/12/2026')
+test('CB · alteração de data: só o rótulo, sem as datas de antes e depois', () => {
+  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', dt: ['2026-11-10', '2026-12-02'] }]), '05/11/2026 · Alteração de data (Lia)')
 });
 test('CB · valor e data na mesma edição: um evento só, rótulo "valor e data"', () => {
-  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vn: [10, 9], dt: ['2026-11-10', '2026-11-11'] }]), '05/11/2026 · Alteração de valor e data (Lia): Valor após negociação de R$ 10,00 para R$ 9,00; Data prevista de pagamento de 10/11/2026 para 11/11/2026')
+  assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vn: [10, 9], dt: ['2026-11-10', '2026-11-11'] }]), '05/11/2026 · Alteração de valor e data (Lia)')
 });
-test('CB · vários eventos: uma linha por evento, na ordem gravada (do mais antigo para o mais novo)', () => {
-  const t = T([NOVO, { em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', dt: ['2026-11-10', '2026-11-11'] }, { em: '2026-11-07T14:00:00+00:00', por: 'Ana Admin', tp: 'alt', vo: [5, 6] }]).split('\n');
-  assert.equal(t.length, 3); assert.match(t[0], /^01\/10\/2026 · Novo lançamento/); assert.match(t[1], /^05\/11\/2026 · Alteração de data/); assert.match(t[2], /^07\/11\/2026 · Alteração de valor \(Ana Admin\): Valor original de R\$ 5,00 para R\$ 6,00$/)
+test('CB · vários eventos: UMA linha só, com o último (o mais recente), como na planilha-modelo (pedido DL)', () => {
+  const A = { em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', dt: ['2026-11-10', '2026-11-11'] }, B = { em: '2026-11-07T14:00:00+00:00', por: 'Ana Admin', tp: 'alt', vo: [5, 6] };
+  assert.equal(T([NOVO, A, B]), '07/11/2026 · Alteração de valor (Ana Admin)'); assert.ok(!T([NOVO, A, B]).includes('\n'));
+  assert.equal(T([B, NOVO, A]), '07/11/2026 · Alteração de valor (Ana Admin)', 'o mais recente vale mesmo com a lista fora de ordem');
+  assert.equal(T([NOVO, A]), '05/11/2026 · Alteração de data (Lia)'); assert.equal(T([NOVO]), '01/10/2026 · Novo lançamento (Ana Admin)', 'só o lançamento: continua "Novo lançamento"')
+});
+test('CB · empate ou evento sem data válida: vale o último da lista, e um evento sem data não esconde um com data', () => {
+  const X = { em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vn: [1, 2] }, Y = { em: '2026-11-05T14:00:00+00:00', por: 'Ana Admin', tp: 'alt', dt: ['2026-11-10', '2026-11-11'] };
+  assert.equal(T([X, Y]), '05/11/2026 · Alteração de data (Ana Admin)', 'mesmo instante: o último da lista');
+  assert.equal(T([X, { tp: 'novo', por: 'Sem Data', em: 'lixo' }]), '05/11/2026 · Alteração de valor (Lia)', 'sem data válida não passa na frente de quem tem');
+  assert.equal(T([{ tp: 'novo', por: 'A' }, { tp: 'novo', por: 'B', em: 'lixo' }]), 'Novo lançamento (B)', 'nenhum com data: o último')
 });
 test('CB · o dia é o de Brasília, não o do fuso do computador (01h30 UTC de 06/11 ainda é 05/11 em Brasília)', () => {
   assert.equal(T([{ em: '2026-11-06T01:30:00+00:00', por: 'X', tp: 'novo' }]), '05/11/2026 · Novo lançamento (X)');
@@ -46,9 +56,9 @@ test('CB · evento de tipo desconhecido ou lixo no histórico é ignorado, sem d
   assert.equal(T([NOVO, { em: '2026-11-05T14:00:00+00:00', tp: 'zzz' }, null, 7, 'x', {}]), '01/10/2026 · Novo lançamento (Ana Admin)');
   assert.equal(T([{ em: '2026-11-05T14:00:00+00:00', por: 'Lia', tp: 'alt', vn: 'x', dt: [1] }]), '05/11/2026 · Alteração (Lia)', 'alteração sem antes/depois válidos: só o rótulo, sem inventar valor nem data')
 });
-test('CB · limite do Excel: a célula nunca passa de 32 000 caracteres', () => {
+test('CB · a célula é sempre curta, de uma linha só, por mais longo que seja o histórico (pedido DL)', () => {
   const h = []; for (let i = 0; i < 2000; i++) h.push({ em: '2026-11-05T14:00:00+00:00', por: 'Lia Lançadora', tp: 'alt', vn: [i, i + 1], dt: ['2026-11-10', '2026-11-11'] });
-  assert.ok(T(h).length <= 32000 && T(h).length > 31000)
+  const t = T(h); assert.equal(t, '05/11/2026 · Alteração de valor e data (Lia Lançadora)'); assert.ok(t.length < 80 && !/[\n\r]/.test(t))
 });
 test('CB · RDB.de leva o historico do banco para x.hi (e [] quando a coluna não existe ou não é lista)', () => {
   const base = { id: 'a', fornecedor: 'F', data_prevista: '2026-11-15', valor_original: 10, valor_negociado: 9 };

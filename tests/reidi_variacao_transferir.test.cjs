@@ -109,9 +109,9 @@ test('DK (10) · o cálculo não mudou: valor a transferir, folga e transferênc
   assert.equal(fs.readdirSync(path.join(root, 'supabase')).filter(f => /transf|variacao/i.test(f)).length, 0, 'nenhum SQL novo');
 });
 
-test('DK (11) · versão e documentação: v96, os 3 scripts do REIDI com sufixo novo, README e ALTERACOES_PEDIDO_DK_V96.txt', () => {
+test('DK (11) · versão e documentação: v96 na entrega (v97 desde o pedido DL), os 3 scripts do REIDI com sufixo novo, README e ALTERACOES_PEDIDO_DK_V96.txt', () => {
   const h = ler('index.html'), rd = ler('README.md'), al = ler('ALTERACOES_PEDIDO_DK_V96.txt');
-  assert.match(h, /<meta name="csd-build" content="v96">/); for (const f of ['core/reidi_dados.js', 'modulos/reidi.js', 'modulos/reidi_lanc.js']) assert.ok(h.includes('js/' + f + '?v=20261216-dq"'), f); assert.equal((h.match(/\?v=20261216-dq"/g) || []).length, 3);
+  assert.match(h, /<meta name="csd-build" content="v97">/); for (const f of ['core/reidi_dados.js', 'modulos/reidi.js', 'modulos/reidi_lanc.js']) assert.ok(h.includes('js/' + f + '?v=20261216-dq"'), f); assert.equal((h.match(/\?v=20261216-dq"/g) || []).length, 3);
   assert.ok(!/20261215-dg/.test(h), 'nenhum script ficou com o sufixo antigo do REIDI');
   assert.match(rd, /pedido DK · V96/); assert.ok(rd.indexOf('pedido DK · V96') < rd.indexOf('pedido DJ · V95'), 'o mais novo primeiro'); assert.match(rd, /Variação: banco − a pagar/);
   assert.match(al, /V96/); assert.match(al, /COMO EU ENTENDI/); assert.match(al, /banco − a pagar/); assert.match(al, /Termo/); assert.match(al, /Excel/); assert.match(al, /Nenhum SQL novo/);
